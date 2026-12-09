@@ -1,0 +1,21 @@
+# Local settings: Chess.com username, contact email, tool paths. Never commit.
+settings.local.json
+.env
+.env.*
+
+# Local game database and analysis data
+*.sqlite
+*.sqlite3
+*.db
+data/
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

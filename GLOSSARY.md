@@ -1,0 +1,86 @@
+# My Chess Coach
+
+A personal chess coach that learns from a **Player**'s own Chess.com games and helps them improve through review, training and sparring.
+
+## Language
+
+**Player**:
+The person being coached, identified by their Chess.com username.
+_Avoid_: User, account, student
+
+**Imported Game**:
+A game the **Player** played on Chess.com, pulled in by their username.
+_Avoid_: Match, PGN, record
+
+### Judging moves
+
+Move labels follow Chess.com's Game Review exactly. No labels of our own.
+
+**Expected Points**:
+A player's chance of scoring in a position, from 1.00 (always winning) to 0.00 (always losing), worked out from the engine evaluation and the player's rating. A move is labelled by how many **Expected Points** it loses.
+_Avoid_: Win chance, win probability, eval
+
+**Best Move**:
+The move the engine would play; loses no **Expected Points**.
+_Avoid_: Top move, engine move, correct move
+
+**Brilliant**:
+A good piece sacrifice that is the **Best Move** or nearly so.
+
+**Great**:
+The only good move in a position, or one critical to the game's outcome.
+
+**Excellent**:
+Almost as good as the **Best Move**.
+
+**Good**:
+A sound move that loses a few **Expected Points**.
+
+**Book**:
+A move that is part of opening theory.
+
+**Inaccuracy**:
+A move that loses some **Expected Points**; the mildest error label.
+
+**Mistake**:
+A move that loses a noticeable amount of **Expected Points**.
+
+**Blunder**:
+A move that loses a large share of **Expected Points**; the worst label.
+
+**Miss**:
+A move that fails to take advantage of the opponent's **Inaccuracy**, **Mistake** or **Blunder**.
+
+### Coaching modes
+
+**Game Review**:
+Going back through one **Imported Game** move by move, labelling each move and showing the **Best Move** wherever the **Player** went wrong.
+_Avoid_: Analysis, post-mortem
+
+**Training**:
+Practice built from the **Player**'s own errors across many **Imported Games**.
+_Avoid_: Drills, exercises
+
+**Puzzle**:
+A position from an **Imported Game** just before the **Player** played a **Blunder**, **Mistake** or **Miss**, where the **Player** must find the **Best Move**.
+_Avoid_: Tactic, problem
+
+**Weakness**:
+A kind of error the **Player** makes again and again, such as leaving pieces undefended or missing forks. Each **Blunder**, **Mistake** or **Miss** is tagged with one.
+_Avoid_: Common mistake, habit, pattern
+
+**Lesson**:
+Coaching on one **Weakness**: the principle a strong player follows, shown against the **Player**'s own moves, followed by **Puzzles** for that **Weakness**.
+_Avoid_: Tutorial, course
+
+**Sparring**:
+A game the **Player** plays against the coach, reviewed afterwards.
+_Avoid_: Practice game, bot game
+
+**Book Opening**:
+An established, named opening line the **Player** learns and is checked against.
+_Avoid_: Theory, prep
+
+**Repertoire**:
+The **Player**'s chosen set of **Book Openings**: one as White, one against 1.e4 and one against 1.d4. The coach recommends each from the **Player**'s **Imported Games**; it joins the **Repertoire** only once the **Player** accepts it.
+_Avoid_: Opening plan, prep
