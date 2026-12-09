@@ -98,3 +98,36 @@ describe("Game Review API", () => {
     expect((await review("9999")).statusCode).toBe(404);
   });
 });
+
+describe("Book moves and opening names", () => {
+  it("marks moves that follow opening theory as Book, alongside their quality label, and names the opening", async () => {
+    await syncAndSettle();
+    const r = (await review("2004")).json().review;
+    expect(r.moves.map((m: { book: boolean }) => m.book)).toEqual([true, true, true, true, true, true]);
+    expect(r.moves.map((m: { opening: { name: string } }) => m.opening?.name)).toEqual([
+      "King's Pawn Game",
+      "King's Pawn Game",
+      "King's Knight Opening",
+      "King's Knight Opening: Normal Variation",
+      "Italian Game",
+      "Italian Game: Giuoco Piano",
+    ]);
+    expect(r.moves[5].label).toBe("Best"); // the quality label stays
+    expect(r.opening).toEqual({ eco: "C50", name: "Italian Game: Giuoco Piano" });
+    expect(r.leftBookAt).toBeNull();
+  });
+
+  it("shows where a game leaves Book, and never returns to it", async () => {
+    const dec = h.chessCom.monthUrl("2026-12");
+    const [base] = h.chessCom.games(dec);
+    // 1.a3 is Anderssen's Opening; 1...a6 leaves theory; 2.e4 e5 later can't make it Book again.
+    h.chessCom.setMonth(dec, [{ ...base, pgn: "1. a3 a6 2. e4 e5 0-1" }]);
+    await syncAndSettle();
+    const r = (await review("3001")).json().review;
+    expect(r.moves.map((m: { book: boolean }) => m.book)).toEqual([true, false, false, false]);
+    expect(r.moves[0].opening).toEqual({ eco: "A00", name: "Anderssen's Opening" });
+    expect(r.moves[1].opening).toBeNull();
+    expect(r.leftBookAt).toBe(2);
+    expect(r.opening?.name).toBe("Anderssen's Opening");
+  });
+});

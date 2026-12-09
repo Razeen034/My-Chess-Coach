@@ -10,6 +10,7 @@ import { listGames, ratingHistory } from "./games.ts";
 import { AnalysisService, type AnalysisConfig, type Scope } from "./analysis.ts";
 import type { Engine } from "./engine.ts";
 import { buildReview } from "./review.ts";
+import { openingBook } from "./openings.ts";
 import { LiveService } from "./liveService.ts";
 import type { LiveSearcher } from "./live.ts";
 import { Chess } from "chess.js";
@@ -59,7 +60,11 @@ export function createApp(deps: AppDeps): FastifyInstance {
       return { stockfishPath: s.stockfishPath, threads: s.reviewThreads, seconds: s.reviewSeconds };
     },
   });
-  app.addHook("onReady", () => analysis.start());
+  app.addHook("onReady", async () => {
+    await analysis.start();
+    // Index the opening book in the background so the first Game Review doesn't wait for it.
+    setTimeout(() => openingBook(), 0).unref?.();
+  });
   app.addHook("onClose", async () => {
     live.close();
     await analysis.stop();
