@@ -1,0 +1,111 @@
+{
+ "games": [
+  {
+   "url": "https://www.chess.com/game/live/2001",
+   "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.10.01\"]\n[White \"queen_quest\"]\n[Black \"Test_Pawn\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 1-0",
+   "time_control": "900+10",
+   "end_time": 1792000000,
+   "rated": false,
+   "uuid": "uuid-2001",
+   "initial_setup": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "fen": "x",
+   "time_class": "rapid",
+   "rules": "chess",
+   "white": {
+    "rating": 655,
+    "result": "win",
+    "@id": "x",
+    "username": "queen_quest",
+    "uuid": "u1"
+   },
+   "black": {
+    "rating": 620,
+    "result": "resigned",
+    "@id": "x",
+    "username": "Test_Pawn",
+    "uuid": "u2"
+   },
+   "eco": "https://www.chess.com/openings/Italian-Game"
+  },
+  {
+   "url": "https://www.chess.com/game/live/2002",
+   "time_control": "600",
+   "end_time": 1792000100,
+   "rated": true,
+   "uuid": "uuid-2002",
+   "initial_setup": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "fen": "x",
+   "time_class": "rapid",
+   "rules": "chess",
+   "white": {
+    "rating": 622,
+    "result": "win",
+    "@id": "x",
+    "username": "Test_Pawn",
+    "uuid": "u1"
+   },
+   "black": {
+    "rating": 610,
+    "result": "timeout",
+    "@id": "x",
+    "username": "pawn_storm",
+    "uuid": "u2"
+   },
+   "eco": "https://www.chess.com/openings/Italian-Game"
+  },
+  {
+   "url": "https://www.chess.com/game/live/2003",
+   "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.10.01\"]\n[White \"Test_Pawn\"]\n[Black \"speedy\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 1-0",
+   "time_control": "60",
+   "end_time": 1792000200,
+   "rated": true,
+   "uuid": "uuid-2003",
+   "initial_setup": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "fen": "x",
+   "time_class": "bullet",
+   "rules": "chess",
+   "white": {
+    "rating": 300,
+    "result": "win",
+    "@id": "x",
+    "username": "Test_Pawn",
+    "uuid": "u1"
+   },
+   "black": {
+    "rating": 310,
+    "result": "timeout",
+    "@id": "x",
+    "username": "speedy",
+    "uuid": "u2"
+   },
+   "eco": "https://www.chess.com/openings/Italian-Game"
+  },
+  {
+   "url": "https://www.chess.com/game/live/2004",
+   "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.10.01\"]\n[White \"Test_Pawn\"]\n[Black \"bishop_pair\"]\n[Result \"1/2-1/2\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 1/2-1/2",
+   "time_control": "600",
+   "end_time": 1792000300,
+   "rated": true,
+   "uuid": "uuid-2004",
+   "initial_setup": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "fen": "x",
+   "time_class": "rapid",
+   "rules": "chess",
+   "white": {
+    "rating": 625,
+    "result": "timevsinsufficient",
+    "@id": "x",
+    "username": "Test_Pawn",
+    "uuid": "u1"
+   },
+   "black": {
+    "rating": 615,
+    "result": "timeout",
+    "@id": "x",
+    "username": "bishop_pair",
+    "uuid": "u2"
+   },
+   "eco": "https://www.chess.com/openings/Italian-Game"
+  }
+ ]
+}

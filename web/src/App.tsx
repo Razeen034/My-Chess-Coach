@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { FieldErrors, Settings } from "../../server/settings.ts";
 import type { ToolStatus } from "../../server/tools.ts";
+import { Games } from "./Games.tsx";
 
 type Status = { stockfish: ToolStatus; ollama: ToolStatus };
 
@@ -29,6 +30,9 @@ export function App() {
   const [saved, setSaved] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // The username as last saved (not as currently typed), and a counter bumped on every save.
+  const [savedUsername, setSavedUsername] = useState("");
+  const [savedVersion, setSavedVersion] = useState(0);
 
   const refreshStatus = useCallback(async () => {
     setStatus(null);
@@ -39,7 +43,10 @@ export function App() {
   useEffect(() => {
     fetch("/api/settings")
       .then((r) => r.json())
-      .then(setSettings)
+      .then((s: Settings) => {
+        setSettings(s);
+        setSavedUsername(s.chessComUsername);
+      })
       .catch(() => setLoadError("Can't reach the local server. Is it running?"));
     refreshStatus().catch(() => {});
   }, [refreshStatus]);
@@ -58,6 +65,8 @@ export function App() {
       setSettings(body);
       setErrors({});
       setSaved(true);
+      setSavedUsername(body.chessComUsername);
+      setSavedVersion((v) => v + 1);
       refreshStatus();
     } else {
       setErrors(body.errors ?? {});
@@ -70,6 +79,8 @@ export function App() {
   return (
     <main className="page">
       <h1>My Chess Coach</h1>
+
+      <Games username={savedUsername} version={savedVersion} />
 
       <section className="card">
         <div className="card-head">

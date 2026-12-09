@@ -1,0 +1,31 @@
+{
+ "games": [
+  {
+   "url": "https://www.chess.com/game/live/3001",
+   "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.10.01\"]\n[White \"bishop_pair\"]\n[Black \"Test_Pawn\"]\n[Result \"0-1\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 0-1",
+   "time_control": "600",
+   "end_time": 1795000000,
+   "rated": true,
+   "uuid": "uuid-3001",
+   "initial_setup": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "fen": "x",
+   "time_class": "rapid",
+   "rules": "chess",
+   "white": {
+    "rating": 640,
+    "result": "checkmated",
+    "@id": "x",
+    "username": "bishop_pair",
+    "uuid": "u1"
+   },
+   "black": {
+    "rating": 630,
+    "result": "win",
+    "@id": "x",
+    "username": "Test_Pawn",
+    "uuid": "u2"
+   },
+   "eco": "https://www.chess.com/openings/Italian-Game"
+  }
+ ]
+}

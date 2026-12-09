@@ -1,0 +1,53 @@
+import { DatabaseSync } from "node:sqlite";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+
+export type Db = DatabaseSync;
+
+const MIGRATIONS: string[] = [
+  `CREATE TABLE imported_games (
+     url              TEXT PRIMARY KEY,
+     player           TEXT NOT NULL,   -- lowercase Chess.com username of the Player
+     end_time         INTEGER NOT NULL,
+     colour           TEXT NOT NULL CHECK (colour IN ('white','black')),
+     opponent         TEXT NOT NULL,
+     player_rating    INTEGER NOT NULL,
+     opponent_rating  INTEGER NOT NULL,
+     result           TEXT NOT NULL CHECK (result IN ('win','loss','draw')),
+     time_control     TEXT NOT NULL,
+     rated            INTEGER NOT NULL,
+     pgn              TEXT NOT NULL,
+     accuracy_white   REAL,
+     accuracy_black   REAL
+   );
+   CREATE INDEX imported_games_by_player ON imported_games (player, end_time DESC);
+   CREATE TABLE archive_months (
+     player         TEXT NOT NULL,
+     url            TEXT NOT NULL,
+     etag           TEXT,
+     last_modified  TEXT,
+     PRIMARY KEY (player, url)
+   );`,
+  // When each archive month was last asked of Chess.com (ms since epoch), so old months can be rechecked weekly.
+  `ALTER TABLE archive_months ADD COLUMN checked_at INTEGER;`,
+];
+
+/** Opens (creating if needed) the coach's SQLite database and brings its schema up to date. */
+export function openDb(path: string): Db {
+  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+  const { user_version: version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
+  for (let v = version; v < MIGRATIONS.length; v++) {
+    db.exec("BEGIN");
+    try {
+      db.exec(MIGRATIONS[v]!);
+      db.exec(`PRAGMA user_version = ${v + 1}`);
+      db.exec("COMMIT");
+    } catch (err) {
+      db.exec("ROLLBACK");
+      throw err;
+    }
+  }
+  return db;
+}
