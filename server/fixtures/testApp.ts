@@ -17,6 +17,8 @@ export const VALID_SETTINGS: Settings = {
   engineDepth: 16,
   deepDepth: 20,
   engineWorkers: 4,
+  reviewThreads: 2,
+  reviewSeconds: 1,
 };
 
 /**
@@ -50,6 +52,7 @@ export async function testHarness() {
       db,
       chessCom: chessCom.client,
       engines: engines.factory,
+      liveSearchers: () => engines.live(),
       now: () => now,
     });
   let app = build();

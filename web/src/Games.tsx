@@ -19,7 +19,15 @@ const PAGE_SIZE = 20;
  * The Player's Imported Games: a date filter scoping a rating graph and a paged game list.
  * Sync also runs automatically when the app opens.
  */
-export function Games({ username, version }: { username: string; version: number }) {
+export function Games({
+  username,
+  version,
+  onReview,
+}: {
+  username: string;
+  version: number;
+  onReview: (url: string) => void;
+}) {
   const [page, setPage] = useState<ListedPage | null>(null);
   const [ratings, setRatings] = useState<RatingPoint[]>([]);
   const [preset, setPreset] = useState("all");
@@ -138,7 +146,9 @@ export function Games({ username, version }: { username: string; version: number
                   <td>{new Date(g.endTime * 1000).toLocaleDateString()}</td>
                   <td>
                     <span className={`piece ${g.colour}`} title={`You played ${g.colour}`} />
-                    {g.opponent}
+                    <button type="button" className="link-button opponent" onClick={() => onReview(g.url)} title="Open Game Review">
+                      {g.opponent}
+                    </button>
                   </td>
                   <td className="num">
                     {g.playerRating} vs {g.opponentRating}
@@ -153,7 +163,7 @@ export function Games({ username, version }: { username: string; version: number
                     </a>
                   </td>
                   <td>
-                    <AnalysisCell status={g.analysis} onAnalyse={() => analyseOne(g.url)} />
+                    <AnalysisCell status={g.analysis} onAnalyse={() => analyseOne(g.url)} onReview={() => onReview(g.url)} />
                   </td>
                 </tr>
               ))}
@@ -196,10 +206,22 @@ type ListedPage = Omit<GamePage, "games"> & {
   games: (GamePage["games"][number] & { analysis: GameAnalysisStatus })[];
 };
 
-function AnalysisCell({ status, onAnalyse }: { status: GameAnalysisStatus; onAnalyse: () => void }) {
+function AnalysisCell({
+  status,
+  onAnalyse,
+  onReview,
+}: {
+  status: GameAnalysisStatus;
+  onAnalyse: () => void;
+  onReview: () => void;
+}) {
   switch (status) {
     case "done":
-      return <span className="status done">Analysed</span>;
+      return (
+        <button type="button" className="link-button" onClick={onReview}>
+          Review
+        </button>
+      );
     case "analysing":
       return <span className="status analysing">Analysing…</span>;
     case "queued":

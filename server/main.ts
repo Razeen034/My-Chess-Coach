@@ -5,6 +5,7 @@ import { realToolChecks } from "./tools.ts";
 import { openDb } from "./db.ts";
 import { httpChessComClient } from "./chesscom.ts";
 import { stockfishEngine } from "./engine.ts";
+import { stockfishLive } from "./live.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const settingsPath = process.env.CHESS_COACH_SETTINGS ?? `${root}settings.local.json`;
@@ -17,6 +18,7 @@ const app = createApp({
   db: openDb(dbPath),
   chessCom: (contactEmail) => httpChessComClient({ contactEmail }),
   engines: (config) => stockfishEngine(config.stockfishPath),
+  liveSearchers: (path) => stockfishLive(path),
   webDir: `${root}dist/web`,
 });
 

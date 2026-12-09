@@ -35,6 +35,8 @@ export type AnalysisStatus = {
   inScope: number;
   analysedInScope: number;
   paused: boolean;
+  /** Paused for a moment because the Player is in Game Review. */
+  heldForReview: boolean;
   running: boolean;
   /** Games in the current run: analysed so far, and the total including those still queued. */
   done: number;
@@ -80,6 +82,8 @@ export class AnalysisService {
   private progress = new Map<string, { done: number; total: number }>();
   /** Searches in flight, so games analysed side by side never search the same position twice. */
   private inflight = new Map<string, Promise<Evaluation>>();
+  private holdUntil = 0;
+  private holdTimer: ReturnType<typeof setTimeout> | undefined;
   private batchDone = 0;
   private error: string | null = null;
 
@@ -236,7 +240,7 @@ export class AnalysisService {
   async status(): Promise<AnalysisStatus> {
     const config = await this.deps.config();
     const queued = this.queuedGames();
-    const busy = queued.length > 0 && !this.paused() && !this.error;
+    const busy = queued.length > 0 && !this.paused() && !this.held() && !this.error;
     // Remaining work: queued games not started, plus the unfinished share of games in progress.
     const notStarted = queued.filter((u) => !this.current.has(u)).reduce((s, u) => s + this.plies(u) + 1, 0);
     const inProgress = [...this.progress.values()].reduce((s, p) => s + Math.max(0, p.total - p.done), 0);
@@ -248,6 +252,7 @@ export class AnalysisService {
       inScope: scopeUrls.length,
       analysedInScope: scopeUrls.filter((u) => doneStmt.get(u)).length,
       paused: this.paused(),
+      heldForReview: this.held(),
       running: this.running !== null,
       done: this.batchDone,
       total: this.batchDone + queued.length,
@@ -264,6 +269,7 @@ export class AnalysisService {
 
   async stop() {
     this.stopped = true;
+    clearTimeout(this.holdTimer);
     await this.idle();
     this.pool?.close();
     this.pool = null;
@@ -290,7 +296,7 @@ export class AnalysisService {
   }
 
   private kick() {
-    if (this.running || this.stopped || this.paused() || this.error) return;
+    if (this.running || this.stopped || this.paused() || this.held() || this.error) return;
     this.running = this.loop().finally(() => {
       this.running = null;
       this.current.clear();
@@ -310,7 +316,7 @@ export class AnalysisService {
     let positionsDone = 0;
 
     const lane = async () => {
-      while (!this.stopped && !this.paused() && !this.error) {
+      while (!this.stopped && !this.paused() && !this.held() && !this.error) {
         const next = this.queuedGames().find((u) => !this.current.has(u));
         if (!next) return;
         this.current.add(next);
@@ -448,7 +454,7 @@ export class AnalysisService {
     let pausedHit = false;
     const worker = async () => {
       while (next < items.length) {
-        if (this.stopped || this.paused()) {
+        if (this.stopped || this.paused() || this.held()) {
           pausedHit = true;
           return;
         }
@@ -468,6 +474,23 @@ export class AnalysisService {
       )
       .get(key, multipv, depth) as { depth: number; lines: string } | undefined;
     return row ? { depth: row.depth, lines: JSON.parse(row.lines) } : null;
+  }
+
+  /** Saves an evaluation (kept only if at least as deep as what is stored). */
+  storeEvaluation(key: string, multipv: number, ev: Evaluation) {
+    this.store(key, multipv, ev);
+  }
+
+  /** Pauses background analysis for `ms` (extended by each call) so Game Review gets the CPU. Not persisted. */
+  holdFor(ms: number) {
+    this.holdUntil = Math.max(this.holdUntil, Date.now() + ms);
+    clearTimeout(this.holdTimer);
+    this.holdTimer = setTimeout(() => this.kick(), this.holdUntil - Date.now() + 10);
+    this.holdTimer.unref?.();
+  }
+
+  private held(): boolean {
+    return Date.now() < this.holdUntil;
   }
 
   private store(key: string, multipv: number, ev: Evaluation) {

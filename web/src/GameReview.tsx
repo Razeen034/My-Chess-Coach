@@ -1,0 +1,564 @@
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { Chessboard } from "react-chessboard";
+import { Chess, type Square } from "chess.js";
+import type { GameReview as Review, ReviewResult, ReviewedMove } from "../../server/review.ts";
+import type { LiveView } from "../../server/liveService.ts";
+import type { Score } from "../../server/engine.ts";
+import { expectedPoints, flip, labelFor, ERROR_LABELS, type Label } from "../../server/classify.ts";
+import { cachedView, useLive } from "./live.ts";
+import { ENGINE_COLOR, GOOD_MOVE_COLOR, LABEL_COLOR, withAlpha } from "./colors.ts";
+
+const LABEL_ORDER: Label[] = ["Best", "Excellent", "Good", "Inaccuracy", "Mistake", "Blunder"];
+
+/** Chess.com-style marks shown beside each label. */
+export const LABEL_SYMBOL: Record<Label, string> = {
+  Best: "★",
+  Excellent: "!",
+  Good: "✓",
+  Inaccuracy: "?!",
+  Mistake: "?",
+  Blunder: "??",
+};
+
+/**
+ * The board position (moves played so far) just before the Player's next error after `position`,
+ * or null when there are no more. Errors are given as move plies (1-based).
+ */
+export function nextError(playerErrors: number[], position: number): number | null {
+  const e = playerErrors.find((p) => p - 1 > position);
+  return e === undefined ? null : e - 1;
+}
+
+export function previousError(playerErrors: number[], position: number): number | null {
+  const e = [...playerErrors].reverse().find((p) => p - 1 < position);
+  return e === undefined ? null : e - 1;
+}
+
+/** Plain engine win chance for White, 0–100 (Lichess's curve, no rating). */
+export function whiteWin(score: Score): number {
+  if ("mate" in score) return score.mate > 0 ? 100 : score.mate < 0 ? 0 : 50;
+  return Math.round(1000 / (1 + Math.exp(-0.00368208 * score.cp))) / 10;
+}
+
+/** "+1.4", "−0.3", "M3", "−M2" from White's side. */
+export function formatScore(score: Score): string {
+  if ("mate" in score) return score.mate === 0 ? "#" : `${score.mate < 0 ? "−" : ""}M${Math.abs(score.mate)}`;
+  const p = score.cp / 100;
+  return `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p).toFixed(1)}`;
+}
+
+/** Loads a game's review, asking for analysis first when the game hasn't been analysed yet. */
+export function GameReview({ url, onBack }: { url: string; onBack: () => void }) {
+  const [result, setResult] = useState<ReviewResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let requested = false;
+    const load = async () => {
+      try {
+        const res = await fetch(`/api/review?url=${encodeURIComponent(url)}`);
+        const body = await res.json();
+        if (stop) return;
+        if (!res.ok) return setError(body.error ?? "Couldn't load this game.");
+        setResult(body);
+        if (!body.ready) {
+          if (body.analysis === "failed") return;
+          if (!requested && (body.analysis === null || body.analysis === "queued")) {
+            requested = true; // jump the queue
+            await fetch("/api/analysis/game", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ url }),
+            });
+          }
+          timer = setTimeout(load, 2000);
+        }
+      } catch {
+        if (!stop) setError("Can't reach the local server.");
+      }
+    };
+    load();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [url]);
+
+  return (
+    <main className="page review-page">
+      <button type="button" className="secondary back" onClick={onBack}>
+        ← Games
+      </button>
+      {error && <p className="error">{error}</p>}
+      {!error && !result && <p className="hint">Loading…</p>}
+      {result && !result.ready && (
+        <section className="card">
+          <h2>Game Review</h2>
+          <p className="hint">
+            {result.analysis === "failed"
+              ? "This game's record couldn't be read, so it can't be reviewed."
+              : "Analysing this game… it will open as soon as it's done."}
+          </p>
+        </section>
+      )}
+      {result?.ready && <ReviewView review={result.review} />}
+    </main>
+  );
+}
+
+/** A move tried on the board, off the game's line. */
+type Explored = { san: string; uci: string; fenBefore: string; fenAfter: string; colour: "white" | "black" };
+
+/** The review: board you can play on, evaluation bar, move list with labels, and the engine's top 3 moves. */
+export function ReviewView({ review, initialPly = 0, liveEnabled = true }: { review: Review; initialPly?: number; liveEnabled?: boolean }) {
+  const [ply, setPly] = useState(initialPly);
+  const [explored, setExplored] = useState<Explored[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [promotion, setPromotion] = useState<{ from: string; to: string } | null>(null);
+  const { game, moves, playerErrors } = review;
+
+  const exploring = explored.length > 0;
+  const gameFen = ply > 0 ? moves[ply - 1]!.fenAfter : review.startFen;
+  const boardFen = exploring ? explored.at(-1)!.fenAfter : gameFen;
+  // The board shows a decision point: `ply` moves played, and the move the game played next from here.
+  const move: ReviewedMove | undefined = !exploring ? moves[ply] : undefined;
+  const lastPlayed = exploring ? explored.at(-1) : ply > 0 ? moves[ply - 1] : undefined;
+
+  // The engine's top 3 for the position on the board; then the rest of the game, quietly, so stepping is instant.
+  const prefetch = useMemo(() => (exploring ? [] : moves.slice(ply + 1).map((m) => m.fenBefore)), [moves, ply, exploring]);
+  const top = useLive(liveEnabled ? boardFen : null, prefetch);
+  const boardView = top;
+
+  // Stored evaluations from the analysis, so the bar has a value before the engine reports.
+  const storedWhite = useMemo(() => {
+    const m = new Map<string, Score>([[review.startFen, review.startWhiteScore]]);
+    for (const mv of moves) m.set(mv.fenAfter, mv.whiteScoreAfter);
+    return m;
+  }, [review, moves]);
+  const barScore: Score | null = boardView?.whiteScore ?? storedWhite.get(boardFen) ?? null;
+
+  const leaveExplore = useCallback(() => {
+    setExplored([]);
+    setSelected(null);
+    setPromotion(null);
+  }, []);
+  const go = useCallback(
+    (p: number | null) => {
+      if (p === null) return;
+      leaveExplore();
+      setPly(Math.max(0, Math.min(moves.length, p)));
+    },
+    [moves.length, leaveExplore],
+  );
+
+  /** Plays a move on the board: following the game's next move just steps forward; anything else explores. */
+  const play = (from: string, to: string, promo?: string): boolean => {
+    const chess = new Chess(boardFen);
+    let m;
+    try {
+      m = chess.move({ from, to, promotion: promo });
+    } catch {
+      return false;
+    }
+    setSelected(null);
+    const gameNext = moves[ply];
+    if (!exploring && gameNext && gameNext.uci === m.lan) {
+      setPly(ply + 1);
+      return true;
+    }
+    setExplored((xs) => [...xs, { san: m.san, uci: m.lan, fenBefore: boardFen, fenAfter: chess.fen(), colour: m.color === "w" ? "white" : "black" }]);
+    return true;
+  };
+
+  const needsPromotion = (from: string, to: string) => {
+    const piece = new Chess(boardFen).get(from as Square);
+    return piece?.type === "p" && (to[1] === "8" || to[1] === "1") && legalTargets(boardFen, from).includes(to);
+  };
+
+  const tryMove = (from: string, to: string): boolean => {
+    if (needsPromotion(from, to)) {
+      setPromotion({ from, to });
+      return false;
+    }
+    return play(from, to);
+  };
+
+  const onSquareClick = ({ square }: { square: string }) => {
+    if (selected && selected !== square && legalTargets(boardFen, selected).includes(square)) {
+      tryMove(selected, square);
+      return;
+    }
+    const piece = new Chess(boardFen).get(square as Square);
+    const turn = boardFen.split(" ")[1];
+    setSelected(piece && piece.color === turn ? square : null);
+  };
+
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowLeft") {
+      if (exploring) setExplored((xs) => xs.slice(0, -1));
+      else go(ply - 1);
+    } else if (e.key === "ArrowRight" && !exploring) go(ply + 1);
+    else if (e.key === "Escape" && exploring) leaveExplore();
+    else return;
+    e.preventDefault();
+  };
+
+  const counts = Object.fromEntries(LABEL_ORDER.map((l) => [l, 0])) as Record<Label, number>;
+  for (const m of moves) if (m.byPlayer) counts[m.label]++;
+
+  // Board decorations: the last move faintly; arrows for the move played next (in its label's colour)
+  // and the engine's best move (blue).
+  const squareStyles: Record<string, React.CSSProperties> = {};
+  if (lastPlayed) {
+    squareStyles[lastPlayed.uci.slice(0, 2)] = { background: "rgba(155,155,120,0.35)" };
+    squareStyles[lastPlayed.uci.slice(2, 4)] = { background: "rgba(155,155,120,0.5)" };
+  }
+  if (selected) {
+    squareStyles[selected] = { background: "rgba(255,215,0,0.5)" };
+    for (const t of legalTargets(boardFen, selected)) {
+      squareStyles[t] = { ...squareStyles[t], backgroundImage: "radial-gradient(circle, rgba(0,0,0,0.25) 22%, transparent 24%)" };
+    }
+  }
+  const arrows: { startSquare: string; endSquare: string; color: string }[] = [];
+  const engineBest = boardView?.lines[0]?.move ?? move?.bestMove?.uci;
+  if (engineBest && engineBest !== move?.uci) {
+    arrows.push({ startSquare: engineBest.slice(0, 2), endSquare: engineBest.slice(2, 4), color: withAlpha(ENGINE_COLOR, 0.85) });
+  }
+  if (move) arrows.push({ startSquare: move.uci.slice(0, 2), endSquare: move.uci.slice(2, 4), color: withAlpha(LABEL_COLOR[move.label], 0.9) });
+
+  const next = nextError(playerErrors, ply);
+  const prev = previousError(playerErrors, ply);
+  const ratingFor = (c: "white" | "black") => (c === game.colour ? game.playerRating : game.opponentRating);
+
+  return (
+    <div className="review" tabIndex={0} onKeyDown={onKey}>
+      <header className="review-head">
+        <h2>
+          You ({game.playerRating}) vs {game.opponent} ({game.opponentRating})
+        </h2>
+        <p className="hint">
+          {new Date(game.endTime * 1000).toLocaleDateString(undefined, { dateStyle: "medium" })} · played {game.colour} ·{" "}
+          <span className={`result ${game.result}`}>{game.result}</span> ·{" "}
+          <a href={game.url} target="_blank" rel="noreferrer">
+            Chess.com
+          </a>
+        </p>
+        <ul className="label-counts" aria-label="Your moves by label">
+          {LABEL_ORDER.map((l) => (
+            <li key={l}>
+              <span className={`badge ${l.toLowerCase()}`}>
+                {LABEL_SYMBOL[l]} {l}
+              </span>{" "}
+              {counts[l]}
+            </li>
+          ))}
+        </ul>
+      </header>
+
+      <div className="review-body">
+        <div className="board-col">
+          <div className="board-row">
+            <EvalBar score={barScore} orientation={game.colour} />
+            <div className="board">
+              <Chessboard
+                options={{
+                  id: "review-board",
+                  position: boardFen,
+                  boardOrientation: game.colour,
+                  arrows,
+                  squareStyles,
+                  allowDragging: true,
+                  allowDrawingArrows: false,
+                  animationDurationInMs: 150,
+                  canDragPiece: ({ piece }) => piece.pieceType[0] === boardFen.split(" ")[1],
+                  onPieceDrop: ({ sourceSquare, targetSquare }) => (targetSquare ? tryMove(sourceSquare, targetSquare) : false),
+                  onSquareClick,
+                }}
+              />
+              {promotion && (
+                <PromotionPicker
+                  colour={boardFen.split(" ")[1] === "w" ? "w" : "b"}
+                  onPick={(p) => {
+                    play(promotion.from, promotion.to, p);
+                    setPromotion(null);
+                  }}
+                  onCancel={() => setPromotion(null)}
+                />
+              )}
+            </div>
+          </div>
+          <div className="controls">
+            <button type="button" className="secondary" onClick={() => go(0)} disabled={!exploring && ply === 0} aria-label="Start">
+              ⏮
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => (exploring ? setExplored((xs) => xs.slice(0, -1)) : go(ply - 1))}
+              disabled={!exploring && ply === 0}
+              aria-label="Previous move"
+            >
+              ◀
+            </button>
+            <button type="button" className="secondary" onClick={() => go(ply + 1)} disabled={exploring || ply === moves.length} aria-label="Next move">
+              ▶
+            </button>
+            <button type="button" className="secondary" onClick={() => go(moves.length)} disabled={!exploring && ply === moves.length} aria-label="End">
+              ⏭
+            </button>
+            <span className="spacer" />
+            <button type="button" className="secondary" onClick={() => go(prev)} disabled={prev === null}>
+              ← Previous error
+            </button>
+            <button type="button" onClick={() => go(next)} disabled={next === null} data-testid="next-error">
+              Next error →
+            </button>
+          </div>
+          <Legend />
+          <p className="hint board-help">Drag a piece (or click a piece, then a square) to try your own move.</p>
+        </div>
+
+        <div className="side-col">
+          {exploring ? (
+            <ExploreDetail
+              explored={explored}
+              baseLabel={ply === 0 ? "the start" : `${moves[ply - 1]!.moveNumber}${moves[ply - 1]!.colour === "white" ? "." : "..."} ${moves[ply - 1]!.san}`}
+              ratingFor={ratingFor}
+              storedWhite={storedWhite}
+              onBack={leaveExplore}
+              onUndo={() => setExplored((xs) => xs.slice(0, -1))}
+            />
+          ) : (
+            <MoveDetail move={move} prevWhiteWin={ply > 0 ? moves[ply - 1]!.whiteWinAfter : review.startWhiteWin} result={game.result} />
+          )}
+          <TopMoves
+            view={top}
+            title={`Engine's top 3 for ${boardFen.split(" ")[1] === "w" ? "White" : "Black"}`}
+            onPlay={(uci) => play(uci.slice(0, 2), uci.slice(2, 4), uci[4])}
+          />
+          <MoveList moves={moves} ply={exploring ? -1 : ply + 1} onSelect={(p) => go(p - 1)} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function legalTargets(fen: string, from: string): string[] {
+  try {
+    return new Chess(fen).moves({ square: from as Square, verbose: true }).map((m) => m.to);
+  } catch {
+    return [];
+  }
+}
+
+function EvalBar({ score, orientation }: { score: Score | null; orientation: "white" | "black" }) {
+  const white = score ? whiteWin(score) : 50;
+  // The bar fills from the Player's side: their share at the bottom.
+  const bottomShare = orientation === "white" ? white : 100 - white;
+  const text = score ? formatScore(score) : "…";
+  const whiteAhead = white >= 50;
+  return (
+    <div className="eval-bar" role="img" aria-label={`Evaluation ${text}, White ${Math.round(white)}%`}>
+      <div className={`eval-fill ${orientation === "white" ? "white" : "black"}`} style={{ height: `${bottomShare}%` }} />
+      <span className={`eval-text ${whiteAhead === (orientation === "white") ? "bottom" : "top"}`}>{text}</span>
+    </div>
+  );
+}
+
+/** Colour legend for arrows and labels. */
+export function Legend() {
+  const swatch = (c: string) => <span className="swatch-arrow" style={{ background: c, color: c }} />;
+  return (
+    <div className="legend" aria-label="Colour legend">
+      <span className="item">
+        {swatch(ENGINE_COLOR)}
+        <strong>Engine's best move</strong>
+      </span>
+      <span className="item">
+        {swatch(GOOD_MOVE_COLOR)}
+        Good move played <span className="hint">(★ Best · ! Excellent · ✓ Good)</span>
+      </span>
+      {(["Inaccuracy", "Mistake", "Blunder"] as const).map((l) => (
+        <span key={l} className="item">
+          {swatch(LABEL_COLOR[l])}
+          {LABEL_SYMBOL[l]} {l}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function MoveDetail({ move, prevWhiteWin, result }: { move?: ReviewedMove; prevWhiteWin: number; result: string }) {
+  if (!move) return <div className="move-detail hint">Final position: you {result === "draw" ? "drew" : result === "win" ? "won" : "lost"}. Go back with ◀, or play a move on the board.</div>;
+  const who = move.byPlayer ? "Your" : "Opponent's";
+  const mine = (w: number) => (move.colour === "white" ? w : 100 - w);
+  const before = mine(prevWhiteWin);
+  const after = mine(move.whiteWinAfter);
+  return (
+    <div className="move-detail" aria-live="polite">
+      <p className="move-title">
+        <span className="hint">{move.byPlayer ? "You played" : "Opponent played"}</span>{" "}
+        <strong>
+          {move.moveNumber}
+          {move.colour === "white" ? "." : "..."} {move.san}
+        </strong>{" "}
+        <span className={`badge ${move.label.toLowerCase()}`}>
+          {LABEL_SYMBOL[move.label]} {move.label}
+        </span>
+      </p>
+      <p>
+        {who} win chance: <strong>{Math.round(before)}%</strong> → <strong>{Math.round(after)}%</strong>
+        {after < before - 0.5 && <span className="hint"> (−{Math.round(before - after)})</span>}
+      </p>
+      {move.bestMove && (
+        <p className="best-move">
+          Best was <strong>{move.bestMove.san}</strong> <span className="hint">(blue arrow)</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The line being explored, with a label for the latest move once the engine has judged both sides of it. */
+function ExploreDetail({
+  explored,
+  baseLabel,
+  ratingFor,
+  storedWhite,
+  onBack,
+  onUndo,
+}: {
+  explored: Explored[];
+  baseLabel: string;
+  ratingFor: (c: "white" | "black") => number;
+  storedWhite: Map<string, Score>;
+  onBack: () => void;
+  onUndo: () => void;
+}) {
+  const lastMove = explored.at(-1)!;
+  const whiteScore = (fen: string): Score | null => cachedView(fen)?.whiteScore ?? storedWhite.get(fen) ?? null;
+  const before = whiteScore(lastMove.fenBefore);
+  const after = whiteScore(lastMove.fenAfter);
+  const beforeView = cachedView(lastMove.fenBefore);
+  let label: Label | null = null;
+  if (before && after) {
+    const mine = (s: Score) => (lastMove.colour === "white" ? s : flip(s));
+    const r = ratingFor(lastMove.colour);
+    const lost = Math.max(0, expectedPoints(mine(before), r) - expectedPoints(mine(after), r));
+    label = labelFor(lost, beforeView?.lines[0]?.move === lastMove.uci);
+  }
+  const mineWin = (s: Score | null) => (s ? (lastMove.colour === "white" ? whiteWin(s) : 100 - whiteWin(s)) : null);
+  const wb = mineWin(before);
+  const wa = mineWin(after);
+  return (
+    <div className="move-detail exploring" aria-live="polite">
+      <p className="explore-head">
+        <span className="hint">Your line from {baseLabel}:</span>{" "}
+        <button type="button" className="secondary" onClick={onBack}>
+          Back to game
+        </button>
+      </p>
+      <p className="explore-line">{explored.map((m) => m.san).join(" ")}</p>
+      <p className="move-title">
+        <strong>{lastMove.san}</strong>{" "}
+        {label ? (
+          <span className={`badge ${label.toLowerCase()}`}>
+            {LABEL_SYMBOL[label]} {label}
+          </span>
+        ) : (
+          <span className="hint">evaluating…</span>
+        )}
+        {label && ERROR_LABELS.has(label) && beforeView?.lines[0] && <span className="hint"> · best was {beforeView.lines[0].san}</span>}
+      </p>
+      {wb !== null && wa !== null && (
+        <p>
+          {lastMove.colour === "white" ? "White" : "Black"}'s win chance: <strong>{Math.round(wb)}%</strong> → <strong>{Math.round(wa)}%</strong>
+        </p>
+      )}
+      <button type="button" className="link-button" onClick={onUndo}>
+        Take back
+      </button>
+    </div>
+  );
+}
+
+function TopMoves({ view, title, onPlay }: { view?: LiveView; title: string; onPlay: (uci: string) => void }) {
+  return (
+    <div className="top-moves">
+      <div className="top-head">
+        <h3>{title}</h3>
+        {view && !view.terminal && (
+          <span className="hint" title={`${view.nodes.toLocaleString()} positions searched`}>
+            depth {view.depth}
+            {view.done ? "" : " · thinking…"}
+          </span>
+        )}
+      </div>
+      {!view && <p className="hint">Asking the engine…</p>}
+      {view?.terminal && <p className="hint">Game over: {view.terminal}.</p>}
+      <ol>
+        {view?.lines.map((l, i) => (
+          <li key={i}>
+            <button type="button" className="top-move" onClick={() => onPlay(l.move)} title="Play this move on the board">
+              <span className="rank">{i + 1}</span>
+              <span className="san">{l.san}</span>
+              <span className="win">{Math.round(l.winPercent)}%</span>
+              <span className="line">{l.pvSan.slice(1).join(" ")}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function PromotionPicker({ colour, onPick, onCancel }: { colour: "w" | "b"; onPick: (p: string) => void; onCancel: () => void }) {
+  const glyph: Record<string, string> = colour === "w" ? { q: "♕", r: "♖", b: "♗", n: "♘" } : { q: "♛", r: "♜", b: "♝", n: "♞" };
+  const name: Record<string, string> = { q: "Queen", r: "Rook", b: "Bishop", n: "Knight" };
+  return (
+    <div className="promotion" role="dialog" aria-label="Promote to">
+      <p>Promote to</p>
+      <div>
+        {["q", "r", "b", "n"].map((p) => (
+          <button key={p} type="button" onClick={() => onPick(p)} title={name[p]} aria-label={name[p]}>
+            {glyph[p]}
+          </button>
+        ))}
+      </div>
+      <button type="button" className="link-button" onClick={onCancel}>
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+function MoveList({ moves, ply, onSelect }: { moves: ReviewedMove[]; ply: number; onSelect: (p: number) => void }) {
+  const rows: { n: number; white?: ReviewedMove; black?: ReviewedMove }[] = [];
+  for (const m of moves) {
+    let row = rows.at(-1);
+    if (!row || row.n !== m.moveNumber) rows.push((row = { n: m.moveNumber }));
+    row[m.colour] = m;
+  }
+  const cell = (m?: ReviewedMove) =>
+    m ? (
+      <button type="button" className={`move ${m.ply === ply ? "current" : ""} ${m.byPlayer ? "mine" : ""}`} onClick={() => onSelect(m.ply)}>
+        <span className="san">{m.san}</span>
+        <span className={`tag ${m.label.toLowerCase()}`}>
+          <span aria-hidden>{LABEL_SYMBOL[m.label]}</span> {m.label}
+        </span>
+      </button>
+    ) : null;
+  return (
+    <ol className="move-list">
+      {rows.map((r) => (
+        <li key={r.n}>
+          <span className="num">{r.n}.</span>
+          {cell(r.white) ?? <span className="move empty">…</span>}
+          {cell(r.black)}
+        </li>
+      ))}
+    </ol>
+  );
+}

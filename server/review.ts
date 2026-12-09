@@ -1,0 +1,163 @@
+import { Chess } from "chess.js";
+import type { Db } from "./db.ts";
+import type { AnalysisService, GameAnalysisStatus } from "./analysis.ts";
+import type { Evaluation, Score } from "./engine.ts";
+import { gamePositions, winChance, type GamePosition } from "./positions.ts";
+import { ERROR_LABELS, expectedPoints, flip, labelFor, type Label } from "./classify.ts";
+
+export type ReviewedMove = {
+  /** 1-based half-move number. */
+  ply: number;
+  /** Full-move number as printed ("12" for 12. or 12...). */
+  moveNumber: number;
+  colour: "white" | "black";
+  /** True when the Player made this move. */
+  byPlayer: boolean;
+  san: string;
+  uci: string;
+  fenBefore: string;
+  fenAfter: string;
+  label: Label;
+  /** The mover's Expected Points before and after the move, and the difference (≥ 0). */
+  expectedPointsBefore: number;
+  expectedPointsAfter: number;
+  expectedPointsLost: number;
+  /** The engine's Best Move from the position before; present only on the Player's errors. */
+  bestMove: { uci: string; san: string } | null;
+  /** The stored evaluation of the position after the move, from White's side, for the evaluation bar. */
+  whiteScoreAfter: Score;
+  /** Plain engine win chance for White after the move, 0–100 (no rating adjustment). */
+  whiteWinAfter: number;
+};
+
+export type GameReview = {
+  game: {
+    url: string;
+    endTime: number;
+    colour: "white" | "black";
+    opponent: string;
+    playerRating: number;
+    opponentRating: number;
+    result: "win" | "loss" | "draw";
+    timeControl: string;
+  };
+  startFen: string;
+  /** The starting position's evaluation for the evaluation bar. */
+  startWhiteScore: Score;
+  startWhiteWin: number;
+  moves: ReviewedMove[];
+  /** Plies of the Player's Inaccuracies, Mistakes and Blunders, in order: the stops for "next error". */
+  playerErrors: number[];
+};
+
+export type ReviewResult =
+  | { ready: true; review: GameReview }
+  | { ready: false; analysis: GameAnalysisStatus };
+
+/** Builds the Game Review of an analysed Imported Game from the stored analysis. */
+export function buildReview(db: Db, analysis: AnalysisService, url: string): ReviewResult | null {
+  const row = db
+    .prepare(
+      `SELECT url, end_time, colour, opponent, player_rating, opponent_rating, result, time_control, pgn
+       FROM imported_games WHERE url = ?`,
+    )
+    .get(url) as Record<string, unknown> | undefined;
+  if (!row) return null;
+
+  const status = analysis.gameStatus(url);
+  if (status !== "done") return { ready: false, analysis: status };
+
+  const positions = gamePositions(row.pgn as string);
+  const evals = new Map<string, Evaluation>();
+  for (const p of positions) {
+    if (p.terminal) continue;
+    // The deepest stored evaluation: pass 2 where it ran, pass 1 otherwise.
+    const ev = analysis.cached(p.key, 1, 0);
+    if (!ev) return { ready: false, analysis: "queued" }; // should not happen for a done game
+    evals.set(p.key, ev);
+  }
+
+  const playerColour = row.colour as "white" | "black";
+  const ratings = {
+    [playerColour]: row.player_rating as number,
+    [playerColour === "white" ? "black" : "white"]: row.opponent_rating as number,
+  } as Record<"white" | "black", number>;
+
+  const moves: ReviewedMove[] = [];
+  for (let i = 0; i + 1 < positions.length; i++) {
+    const before = positions[i]!;
+    const after = positions[i + 1]!;
+    const colour = before.fen.split(" ")[1] === "w" ? "white" : "black";
+    const rating = ratings[colour];
+    const beforeEval = evals.get(before.key)!;
+    const best = beforeEval.lines[0]!;
+
+    const epBefore = expectedPoints(best.score, rating);
+    const epAfter = expectedPoints(flip(scoreToMove(after, evals)), rating);
+    const lost = Math.max(0, epBefore - epAfter);
+    const playedBest = before.played === best.move;
+    const afterScore = scoreToMove(after, evals);
+    const whiteAfter = colour === "white" ? flip(afterScore) : afterScore;
+    const label = labelFor(lost, playedBest);
+    const byPlayer = colour === playerColour;
+
+    moves.push({
+      ply: i + 1,
+      moveNumber: Number(before.fen.split(" ")[5]),
+      colour,
+      byPlayer,
+      san: sanOf(before.fen, before.played!),
+      uci: before.played!,
+      fenBefore: before.fen,
+      fenAfter: after.fen,
+      label,
+      expectedPointsBefore: round(epBefore),
+      expectedPointsAfter: round(epAfter),
+      expectedPointsLost: round(lost),
+      bestMove: byPlayer && ERROR_LABELS.has(label) ? { uci: best.move, san: sanOf(before.fen, best.move) } : null,
+      whiteScoreAfter: whiteAfter,
+      whiteWinAfter: Math.round(winChance(whiteAfter) * 1000) / 10,
+    });
+  }
+
+  return {
+    ready: true,
+    review: {
+      game: {
+        url: row.url as string,
+        endTime: row.end_time as number,
+        colour: playerColour,
+        opponent: row.opponent as string,
+        playerRating: row.player_rating as number,
+        opponentRating: row.opponent_rating as number,
+        result: row.result as "win" | "loss" | "draw",
+        timeControl: row.time_control as string,
+      },
+      startFen: positions[0]!.fen,
+      ...startEval(positions[0]!, evals),
+      moves,
+      playerErrors: moves.filter((m) => m.byPlayer && ERROR_LABELS.has(m.label)).map((m) => m.ply),
+    },
+  };
+}
+
+/** The side to move's score in a position; terminal positions need no engine. */
+function scoreToMove(p: GamePosition, evals: Map<string, Evaluation>): Score {
+  if (p.terminal === "checkmate") return { mate: -1 }; // the side to move has been mated
+  if (p.terminal === "stalemate") return { cp: 0 };
+  return evals.get(p.key)!.lines[0]!.score;
+}
+
+function startEval(p: GamePosition, evals: Map<string, Evaluation>) {
+  const s = scoreToMove(p, evals);
+  const white = p.fen.split(" ")[1] === "w" ? s : flip(s);
+  return { startWhiteScore: white, startWhiteWin: Math.round(winChance(white) * 1000) / 10 };
+}
+
+function sanOf(fen: string, uci: string): string {
+  const chess = new Chess(fen);
+  const move = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  return move.san;
+}
+
+const round = (x: number) => Math.round(x * 10_000) / 10_000;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { FieldErrors, Settings } from "../../server/settings.ts";
 import type { ToolStatus } from "../../server/tools.ts";
 import { Games } from "./Games.tsx";
+import { GameReview } from "./GameReview.tsx";
 
 type Status = { stockfish: ToolStatus; ollama: ToolStatus };
 
@@ -34,6 +35,18 @@ const FIELDS: { key: keyof Settings; label: string; hint: string; type?: string 
     hint: "One per CPU core. Leave a few cores free to keep your Mac responsive.",
     type: "number",
   },
+  {
+    key: "reviewThreads",
+    label: "Game Review engine: CPU cores",
+    hint: "The top-3 moves and the board you play on. Background analysis pauses while you review.",
+    type: "number",
+  },
+  {
+    key: "reviewSeconds",
+    label: "Game Review engine: seconds per position",
+    hint: "Results appear at once and keep improving up to this limit. Longer is stronger.",
+    type: "number",
+  },
 ];
 
 export function App() {
@@ -45,6 +58,8 @@ export function App() {
   // The username as last saved (not as currently typed), and a counter bumped on every save.
   const [savedUsername, setSavedUsername] = useState("");
   const [savedVersion, setSavedVersion] = useState(0);
+  // The game open in Game Review, if any. The main page stays mounted (hidden) so its filters and page survive.
+  const [reviewUrl, setReviewUrl] = useState<string | null>(null);
 
   const refreshStatus = useCallback(async () => {
     setStatus(null);
@@ -88,11 +103,18 @@ export function App() {
   if (loadError) return <main className="page"><p className="error">{loadError}</p></main>;
   if (!settings) return <main className="page"><p>Loading…</p></main>;
 
+  const openReview = (url: string) => {
+    setReviewUrl(url);
+    window.scrollTo(0, 0);
+  };
+
   return (
-    <main className="page">
+    <>
+    {reviewUrl && <GameReview url={reviewUrl} onBack={() => setReviewUrl(null)} />}
+    <main className="page" hidden={reviewUrl !== null}>
       <h1>My Chess Coach</h1>
 
-      <Games username={savedUsername} version={savedVersion} />
+      <Games username={savedUsername} version={savedVersion} onReview={openReview} />
 
       <section className="card">
         <div className="card-head">
@@ -129,6 +151,7 @@ export function App() {
         </div>
       </form>
     </main>
+    </>
   );
 }
 

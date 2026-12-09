@@ -1,0 +1,73 @@
+import { describe, it, expect } from "vitest";
+import { renderToString } from "react-dom/server";
+import { ReviewView, formatScore, nextError, previousError, whiteWin } from "./GameReview.tsx";
+import type { GameReview } from "../../server/review.ts";
+
+const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+const afterE5 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
+const afterQh5 = "rnbqkbnr/pppp1ppp/8/4p2Q/4P3/8/PPPP1PP1/RNB1KBNR b KQkq - 1 2";
+
+const review: GameReview = {
+  game: {
+    url: "https://www.chess.com/game/live/1",
+    endTime: 1795000000,
+    colour: "white",
+    opponent: "rook_raider",
+    playerRating: 612,
+    opponentRating: 640,
+    result: "loss",
+    timeControl: "600",
+  },
+  startFen: start,
+  startWhiteScore: { cp: 0 },
+  startWhiteWin: 50,
+  moves: [
+    { ply: 1, moveNumber: 1, colour: "white", byPlayer: true, san: "e4", uci: "e2e4", fenBefore: start, fenAfter: afterE4, label: "Best", expectedPointsBefore: 0.5, expectedPointsAfter: 0.5, expectedPointsLost: 0, bestMove: null, whiteScoreAfter: { cp: 0 }, whiteWinAfter: 50 },
+    { ply: 2, moveNumber: 1, colour: "black", byPlayer: false, san: "e5", uci: "e7e5", fenBefore: afterE4, fenAfter: afterE5, label: "Good", expectedPointsBefore: 0.5, expectedPointsAfter: 0.47, expectedPointsLost: 0.03, bestMove: null, whiteScoreAfter: { cp: 33 }, whiteWinAfter: 53 },
+    { ply: 3, moveNumber: 2, colour: "white", byPlayer: true, san: "Qh5", uci: "d1h5", fenBefore: afterE5, fenAfter: afterQh5, label: "Mistake", expectedPointsBefore: 0.53, expectedPointsAfter: 0.41, expectedPointsLost: 0.12, bestMove: { uci: "g1f3", san: "Nf3" }, whiteScoreAfter: { cp: -98 }, whiteWinAfter: 41 },
+  ],
+  playerErrors: [3],
+};
+
+describe("error navigation", () => {
+  it("finds the next and previous of the Player's errors", () => {
+    // Errors at plies 3, 9, 20: the board stops just before each (positions 2, 8, 19).
+    expect(nextError([3, 9, 20], 0)).toBe(2);
+    expect(nextError([3, 9, 20], 2)).toBe(8);
+    expect(nextError([3, 9, 20], 19)).toBeNull();
+    expect(previousError([3, 9, 20], 8)).toBe(2);
+    expect(previousError([3, 9, 20], 2)).toBeNull();
+  });
+});
+
+describe("ReviewView (smoke)", () => {
+  it("renders the game, the move list and the label counts", () => {
+    const html = renderToString(<ReviewView review={review} liveEnabled={false} />);
+    expect(html).toContain("rook_raider");
+    expect(html).toContain("Qh5");
+    expect(html).toContain("Mistake");
+    expect(html).toContain("You played");
+    expect(html).toContain("Engine&#x27;s best move"); // the colour legend
+  });
+
+  it("at the Player's error, shows its label, Expected Points and the Best Move", () => {
+    const ply = nextError(review.playerErrors, 0)!;
+    const html = renderToString(<ReviewView review={review} initialPly={ply} liveEnabled={false} />).replaceAll("<!-- -->", "");
+    expect(html).toContain("Best was <strong>Nf3</strong>");
+    expect(html).toMatch(/Your win chance: <strong>53%<\/strong> → <strong>41%<\/strong>/);
+    expect(html).toContain("Engine&#x27;s top 3 for White");
+  });
+});
+
+describe("evaluation bar maths", () => {
+  it("turns engine scores into White's win % and a short label", () => {
+    expect(whiteWin({ cp: 0 })).toBe(50);
+    expect(whiteWin({ cp: 300 })).toBeGreaterThan(70);
+    expect(whiteWin({ mate: -2 })).toBe(0);
+    expect(formatScore({ cp: 140 })).toBe("+1.4");
+    expect(formatScore({ cp: -30 })).toBe("−0.3");
+    expect(formatScore({ mate: 3 })).toBe("M3");
+    expect(formatScore({ mate: -2 })).toBe("−M2");
+  });
+});

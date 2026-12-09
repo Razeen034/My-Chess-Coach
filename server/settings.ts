@@ -13,6 +13,9 @@ export type Settings = {
   deepDepth: number;
   /** Stockfish processes run in parallel. */
   engineWorkers: number;
+  /** Game Review's engine: CPU threads, and the most seconds it searches each position. */
+  reviewThreads: number;
+  reviewSeconds: number;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -24,6 +27,8 @@ export const DEFAULT_SETTINGS: Settings = {
   engineDepth: 16,
   deepDepth: 20,
   engineWorkers: 8,
+  reviewThreads: 10,
+  reviewSeconds: 10,
 };
 
 export type FieldErrors = Partial<Record<keyof Settings, string>>;
@@ -62,6 +67,8 @@ export function validateSettings(input: unknown): ValidationResult {
     engineDepth: num("engineDepth"),
     deepDepth: num("deepDepth"),
     engineWorkers: num("engineWorkers"),
+    reviewThreads: num("reviewThreads"),
+    reviewSeconds: num("reviewSeconds"),
   };
 
   if (settings.chessComUsername && !USERNAME.test(settings.chessComUsername)) {
@@ -83,6 +90,8 @@ export function validateSettings(input: unknown): ValidationResult {
     errors.deepDepth = "Must be at least the pass 1 depth.";
   }
   if (!intIn(settings.engineWorkers, 1, 64)) errors.engineWorkers = "Whole number, 1–64.";
+  if (!intIn(settings.reviewThreads, 1, 64)) errors.reviewThreads = "Whole number, 1–64.";
+  if (!intIn(settings.reviewSeconds, 1, 120)) errors.reviewSeconds = "Whole number of seconds, 1–120.";
 
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, settings };
 }
