@@ -8,7 +8,8 @@ beforeEach(async () => {
 afterEach(() => h.cleanup());
 
 const sync = () => h.app.inject({ method: "POST", url: "/api/sync" });
-const games = async () => (await h.app.inject({ method: "GET", url: "/api/games" })).json() as Record<string, unknown>[];
+const games = async () =>
+  (await h.app.inject({ method: "GET", url: "/api/games?limit=100" })).json().games as Record<string, unknown>[];
 const ids = (list: Record<string, unknown>[]) => list.map((g) => String(g.url).split("/").pop());
 
 describe("sync", () => {
@@ -172,7 +173,7 @@ describe("sync", () => {
     await h.saveSettings();
     await sync();
     const res = await h.restart().inject({ method: "GET", url: "/api/games" });
-    expect(res.json()).toHaveLength(5);
+    expect(res.json().total).toBe(5);
   });
 });
 
