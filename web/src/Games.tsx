@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ImportedGame, SyncResult } from "../../server/importer.ts";
+import type { SyncResult } from "../../server/importer.ts";
+import type { GamePage, RatingPoint } from "../../server/games.ts";
+import { DateFilter } from "./DateFilter.tsx";
+import { RatingChart } from "./RatingChart.tsx";
+import { rangeQuery, type Range } from "./dateRange.ts";
 
 type SyncState =
   | { kind: "idle" }
@@ -7,16 +11,45 @@ type SyncState =
   | { kind: "done"; result: SyncResult }
   | { kind: "error"; message: string };
 
-/** The Player's Imported Games, with a Sync that also runs automatically when the app opens. */
+const PAGE_SIZE = 20;
+
+/**
+ * The Player's Imported Games: a date filter scoping a rating graph and a paged game list.
+ * Sync also runs automatically when the app opens.
+ */
 export function Games({ username, version }: { username: string; version: number }) {
-  const [games, setGames] = useState<ImportedGame[] | null>(null);
+  const [page, setPage] = useState<GamePage | null>(null);
+  const [ratings, setRatings] = useState<RatingPoint[]>([]);
+  const [preset, setPreset] = useState("all");
+  const [range, setRange] = useState<Range>({});
+  const [offset, setOffset] = useState(0);
+  const [loading, setLoading] = useState(false);
   const [sync, setSync] = useState<SyncState>({ kind: "idle" });
+  const [dataVersion, setDataVersion] = useState(0);
   const autoSynced = useRef(false);
 
-  const loadGames = useCallback(async () => {
-    const res = await fetch("/api/games");
-    setGames(await res.json());
-  }, []);
+  // Games for the current range and page. Refetching keeps the old list on screen, dimmed.
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const q = rangeQuery(range);
+    fetch(`/api/games?limit=${PAGE_SIZE}&offset=${offset}${q ? `&${q}` : ""}`)
+      .then((r) => r.json())
+      .then((body: GamePage) => !cancelled && setPage(body))
+      .catch(() => {})
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [range, offset, version, dataVersion]);
+
+  // The whole rating history; the graph filters it to the range itself.
+  useEffect(() => {
+    fetch("/api/ratings")
+      .then((r) => r.json())
+      .then(setRatings)
+      .catch(() => {});
+  }, [version, dataVersion]);
 
   const runSync = useCallback(async () => {
     setSync({ kind: "syncing" });
@@ -27,13 +60,8 @@ export function Games({ username, version }: { username: string; version: number
     } catch {
       setSync({ kind: "error", message: "Can't reach the local server." });
     }
-    await loadGames();
-  }, [loadGames]);
-
-  // Reload whenever settings were saved (the username may have changed).
-  useEffect(() => {
-    loadGames().catch(() => {});
-  }, [loadGames, version]);
+    setDataVersion((v) => v + 1);
+  }, []);
 
   // Sync once when the app opens, as soon as a username is known.
   useEffect(() => {
@@ -42,6 +70,15 @@ export function Games({ username, version }: { username: string; version: number
       runSync();
     }
   }, [username, runSync]);
+
+  const changeRange = (nextPreset: string, next: Range) => {
+    setPreset(nextPreset);
+    setRange(next);
+    setOffset(0);
+  };
+
+  const total = page?.total ?? 0;
+  const games = page?.games ?? [];
 
   return (
     <section className="card">
@@ -60,44 +97,76 @@ export function Games({ username, version }: { username: string; version: number
       {!username && <p className="hint">Enter your Chess.com username in Settings to import your games.</p>}
       <SyncLine state={sync} />
 
-      {games && games.length > 0 && (
-        <table className="games">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Opponent</th>
-              <th>Ratings</th>
-              <th>Time</th>
-              <th>Result</th>
-            </tr>
-          </thead>
-          <tbody>
-            {games.map((g) => (
-              <tr key={g.url}>
-                <td>{new Date(g.endTime * 1000).toLocaleDateString()}</td>
-                <td>
-                  <span className={`piece ${g.colour}`} title={`You played ${g.colour}`} />
-                  {g.opponent}
-                </td>
-                <td className="num">
-                  {g.playerRating} vs {g.opponentRating}
-                </td>
-                <td>
-                  {formatTimeControl(g.timeControl)}
-                  {!g.rated && <span className="hint"> unrated</span>}
-                </td>
-                <td>
-                  <a className={`result ${g.result}`} href={g.url} target="_blank" rel="noreferrer">
-                    {g.result}
-                  </a>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {username && (
+        <>
+          <DateFilter preset={preset} range={range} onChange={changeRange} />
+          <RatingChart points={ratings} range={range} onSelectRange={(r) => changeRange("custom", r)} />
+        </>
       )}
-      {games && games.length === 0 && username && sync.kind !== "syncing" && (
-        <p className="hint">No rapid games imported yet.</p>
+
+      {games.length > 0 && (
+        <div className={loading ? "refetching" : undefined}>
+          <table className="games">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Opponent</th>
+                <th>Ratings</th>
+                <th>Time</th>
+                <th>Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {games.map((g) => (
+                <tr key={g.url}>
+                  <td>{new Date(g.endTime * 1000).toLocaleDateString()}</td>
+                  <td>
+                    <span className={`piece ${g.colour}`} title={`You played ${g.colour}`} />
+                    {g.opponent}
+                  </td>
+                  <td className="num">
+                    {g.playerRating} vs {g.opponentRating}
+                  </td>
+                  <td>
+                    {formatTimeControl(g.timeControl)}
+                    {!g.rated && <span className="hint"> unrated</span>}
+                  </td>
+                  <td>
+                    <a className={`result ${g.result}`} href={g.url} target="_blank" rel="noreferrer">
+                      {g.result}
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="pager">
+            <span className="hint">
+              {offset + 1}–{offset + games.length} of {total.toLocaleString()} games
+            </span>
+            <div className="pager-buttons">
+              <button
+                type="button"
+                className="secondary"
+                disabled={offset === 0}
+                onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+              >
+                ← Newer
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={offset + PAGE_SIZE >= total}
+                onClick={() => setOffset(offset + PAGE_SIZE)}
+              >
+                Older →
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {page && games.length === 0 && username && sync.kind !== "syncing" && (
+        <p className="hint">{range.from || range.to ? "No rapid games in this date range." : "No rapid games imported yet."}</p>
       )}
     </section>
   );

@@ -178,27 +178,3 @@ function isPlayer(p: unknown): p is RawPlayer {
   const x = p as RawPlayer | undefined;
   return !!x && typeof x.username === "string" && typeof x.rating === "number" && typeof x.result === "string";
 }
-
-/** The Player's Imported Games, newest first. */
-export function listGames(db: Db, username: string): ImportedGame[] {
-  const rows = db
-    .prepare(
-      `SELECT url, end_time, colour, opponent, player_rating, opponent_rating, result, time_control, rated,
-              accuracy_white, accuracy_black
-       FROM imported_games WHERE player = ? ORDER BY end_time DESC`,
-    )
-    .all(username.toLowerCase()) as Record<string, unknown>[];
-  return rows.map((r) => ({
-    url: r.url as string,
-    endTime: r.end_time as number,
-    colour: r.colour as "white" | "black",
-    opponent: r.opponent as string,
-    playerRating: r.player_rating as number,
-    opponentRating: r.opponent_rating as number,
-    result: r.result as "win" | "loss" | "draw",
-    timeControl: r.time_control as string,
-    rated: r.rated === 1,
-    accuracies:
-      r.accuracy_white === null ? null : { white: r.accuracy_white as number, black: r.accuracy_black as number },
-  }));
-}

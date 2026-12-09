@@ -5,7 +5,8 @@ import { validateSettings, type SettingsStore } from "./settings.ts";
 import type { ToolChecks } from "./tools.ts";
 import type { Db } from "./db.ts";
 import type { ChessComClient } from "./chesscom.ts";
-import { listGames, syncGames, UnknownPlayerError, type SyncResult } from "./importer.ts";
+import { syncGames, UnknownPlayerError, type SyncResult } from "./importer.ts";
+import { listGames, ratingHistory } from "./games.ts";
 
 export type AppDeps = {
   settings: SettingsStore;
@@ -61,9 +62,29 @@ export function createApp(deps: AppDeps): FastifyInstance {
     }
   });
 
-  app.get("/api/games", async () => {
+  // Query: from/to (seconds since epoch; from inclusive, to exclusive), limit (1–100, default 20), offset.
+  app.get("/api/games", async (req, reply) => {
+    const q = req.query as Record<string, string | undefined>;
+    const from = optionalInt(q.from);
+    const to = optionalInt(q.to);
+    const rawLimit = optionalInt(q.limit);
+    const rawOffset = optionalInt(q.offset);
+    if (from === null || to === null || rawLimit === null || rawOffset === null) {
+      return reply.code(400).send({ error: "from, to, limit and offset must be whole numbers." });
+    }
+    const limit = rawLimit ?? 20;
+    const offset = rawOffset ?? 0;
+    if (limit < 1 || limit > 100 || offset < 0) {
+      return reply.code(400).send({ error: "limit must be 1–100 and offset at least 0." });
+    }
     const s = await deps.settings.load();
-    return s.chessComUsername ? listGames(deps.db, s.chessComUsername) : [];
+    if (!s.chessComUsername) return { total: 0, games: [] };
+    return listGames(deps.db, s.chessComUsername, { range: { from, to }, limit, offset });
+  });
+
+  app.get("/api/ratings", async () => {
+    const s = await deps.settings.load();
+    return s.chessComUsername ? ratingHistory(deps.db, s.chessComUsername) : [];
   });
 
   if (deps.webDir && existsSync(deps.webDir)) {
@@ -71,4 +92,10 @@ export function createApp(deps: AppDeps): FastifyInstance {
   }
 
   return app;
+}
+
+/** undefined when absent, null when present but not a whole number. */
+function optionalInt(v: string | undefined): number | undefined | null {
+  if (v === undefined || v === "") return undefined;
+  return /^-?\d+$/.test(v) ? Number(v) : null;
 }
