@@ -7,7 +7,7 @@ settings.local.json
 *.sqlite
 *.sqlite3
 *.db
-data/
+/data/
 
 # Dependencies and build output
 node_modules/
