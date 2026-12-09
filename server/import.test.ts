@@ -39,6 +39,7 @@ describe("sync", () => {
       timeControl: "600",
       rated: true,
       accuracies: { white: 78.4, black: 61.2 },
+      analysis: null, // older than the default 60-day analysis scope
     });
     // Username matching ignores case ("TEST_PAWN" in the record).
     expect(byId["1004"]).toMatchObject({ colour: "black", opponent: "knight_owl", result: "draw", timeControl: "600+5", accuracies: null });
@@ -172,7 +173,7 @@ describe("sync", () => {
   it("keeps Imported Games across a restart", async () => {
     await h.saveSettings();
     await sync();
-    const res = await h.restart().inject({ method: "GET", url: "/api/games" });
+    const res = await (await h.restart()).inject({ method: "GET", url: "/api/games" });
     expect(res.json().total).toBe(5);
   });
 });

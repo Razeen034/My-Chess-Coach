@@ -19,3 +19,15 @@ coverage/
 .DS_Store
 .vscode/
 .idea/
+
+# Temporary file written while saving settings (contains the contact email)
+*.tmp
+
+# Logs and tool caches
+*.log
+npm-debug.log*
+*.tsbuildinfo
+.vite/
+
+# Claude Code's personal, machine-specific settings
+.claude/settings.local.json

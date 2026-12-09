@@ -17,9 +17,21 @@ const FIELDS: { key: keyof Settings; label: string; hint: string; type?: string 
   { key: "ollamaUrl", label: "Ollama URL", hint: "Where the local AI model is served." },
   { key: "ollamaModel", label: "Ollama model", hint: "e.g. qwen3:14b. Optional: without it, explanations are rule-based." },
   {
-    key: "engineMsPerPosition",
-    label: "Engine time per position (ms)",
-    hint: "More time gives more accurate labels but slower analysis.",
+    key: "engineDepth",
+    label: "Analysis depth (pass 1)",
+    hint: "Used on every position. 16 is master strength; higher is slower.",
+    type: "number",
+  },
+  {
+    key: "deepDepth",
+    label: "Deep-check depth (pass 2)",
+    hint: "Used on suspicious moves only, comparing the two best moves.",
+    type: "number",
+  },
+  {
+    key: "engineWorkers",
+    label: "Engines in parallel",
+    hint: "One per CPU core. Leave a few cores free to keep your Mac responsive.",
     type: "number",
   },
 ];

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SyncResult } from "../../server/importer.ts";
 import type { GamePage, RatingPoint } from "../../server/games.ts";
+import type { GameAnalysisStatus } from "../../server/analysis.ts";
+import { Analysis } from "./Analysis.tsx";
 import { DateFilter } from "./DateFilter.tsx";
 import { RatingChart } from "./RatingChart.tsx";
 import { rangeQuery, type Range } from "./dateRange.ts";
@@ -18,7 +20,7 @@ const PAGE_SIZE = 20;
  * Sync also runs automatically when the app opens.
  */
 export function Games({ username, version }: { username: string; version: number }) {
-  const [page, setPage] = useState<GamePage | null>(null);
+  const [page, setPage] = useState<ListedPage | null>(null);
   const [ratings, setRatings] = useState<RatingPoint[]>([]);
   const [preset, setPreset] = useState("all");
   const [range, setRange] = useState<Range>({});
@@ -26,6 +28,8 @@ export function Games({ username, version }: { username: string; version: number
   const [loading, setLoading] = useState(false);
   const [sync, setSync] = useState<SyncState>({ kind: "idle" });
   const [dataVersion, setDataVersion] = useState(0);
+  const [analysisTick, setAnalysisTick] = useState(0);
+  const onAnalysisProgress = useCallback(() => setAnalysisTick((t) => t + 1), []);
   const autoSynced = useRef(false);
 
   // Games for the current range and page. Refetching keeps the old list on screen, dimmed.
@@ -35,13 +39,13 @@ export function Games({ username, version }: { username: string; version: number
     const q = rangeQuery(range);
     fetch(`/api/games?limit=${PAGE_SIZE}&offset=${offset}${q ? `&${q}` : ""}`)
       .then((r) => r.json())
-      .then((body: GamePage) => !cancelled && setPage(body))
+      .then((body: ListedPage) => !cancelled && setPage(body))
       .catch(() => {})
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
-  }, [range, offset, version, dataVersion]);
+  }, [range, offset, version, dataVersion, analysisTick]);
 
   // The whole rating history; the graph filters it to the range itself.
   useEffect(() => {
@@ -80,7 +84,18 @@ export function Games({ username, version }: { username: string; version: number
   const total = page?.total ?? 0;
   const games = page?.games ?? [];
 
+  const analyseOne = async (url: string) => {
+    await fetch("/api/analysis/game", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    onAnalysisProgress();
+  };
+
   return (
+    <>
+    <Analysis enabled={!!username} onProgress={onAnalysisProgress} />
     <section className="card">
       <div className="card-head">
         <h2>Games</h2>
@@ -114,6 +129,7 @@ export function Games({ username, version }: { username: string; version: number
                 <th>Ratings</th>
                 <th>Time</th>
                 <th>Result</th>
+                <th>Analysis</th>
               </tr>
             </thead>
             <tbody>
@@ -135,6 +151,9 @@ export function Games({ username, version }: { username: string; version: number
                     <a className={`result ${g.result}`} href={g.url} target="_blank" rel="noreferrer">
                       {g.result}
                     </a>
+                  </td>
+                  <td>
+                    <AnalysisCell status={g.analysis} onAnalyse={() => analyseOne(g.url)} />
                   </td>
                 </tr>
               ))}
@@ -169,7 +188,31 @@ export function Games({ username, version }: { username: string; version: number
         <p className="hint">{range.from || range.to ? "No rapid games in this date range." : "No rapid games imported yet."}</p>
       )}
     </section>
+    </>
   );
+}
+
+type ListedPage = Omit<GamePage, "games"> & {
+  games: (GamePage["games"][number] & { analysis: GameAnalysisStatus })[];
+};
+
+function AnalysisCell({ status, onAnalyse }: { status: GameAnalysisStatus; onAnalyse: () => void }) {
+  switch (status) {
+    case "done":
+      return <span className="status done">Analysed</span>;
+    case "analysing":
+      return <span className="status analysing">Analysing…</span>;
+    case "queued":
+      return <span className="status queued">Queued</span>;
+    case "failed":
+      return <span className="status failed" title="The game record couldn't be read">Couldn't read</span>;
+    default:
+      return (
+        <button type="button" className="link-button" onClick={onAnalyse}>
+          Analyse
+        </button>
+      );
+  }
 }
 
 function SyncLine({ state }: { state: SyncState }) {

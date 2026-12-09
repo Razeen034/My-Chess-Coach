@@ -6,6 +6,7 @@ import { fileSettingsStore, type Settings } from "../settings.ts";
 import { openDb, type Db } from "../db.ts";
 import type { ToolChecks } from "../tools.ts";
 import { fakeChessCom } from "./fakeChessCom.ts";
+import { fakeEngines } from "./fakeEngine.ts";
 
 export const VALID_SETTINGS: Settings = {
   chessComUsername: "Test_Pawn",
@@ -13,7 +14,9 @@ export const VALID_SETTINGS: Settings = {
   stockfishPath: "/usr/local/bin/stockfish",
   ollamaUrl: "http://localhost:11434",
   ollamaModel: "qwen3:14b",
-  engineMsPerPosition: 500,
+  engineDepth: 16,
+  deepDepth: 20,
+  engineWorkers: 4,
 };
 
 /**
@@ -25,6 +28,7 @@ export async function testHarness() {
   const settingsPath = join(dir, "settings.local.json");
   const db: Db = openDb(":memory:");
   const chessCom = fakeChessCom();
+  const engines = fakeEngines();
   const toolCalls = { stockfish: [] as string[], ollama: [] as [string, string][] };
 
   const tools: ToolChecks = {
@@ -40,14 +44,23 @@ export async function testHarness() {
 
   let now = Date.UTC(2026, 11, 9);
   const build = () =>
-    createApp({ settings: fileSettingsStore(settingsPath), tools, db, chessCom: chessCom.client, now: () => now });
+    createApp({
+      settings: fileSettingsStore(settingsPath),
+      tools,
+      db,
+      chessCom: chessCom.client,
+      engines: engines.factory,
+      now: () => now,
+    });
   let app = build();
 
   return {
     get app() {
       return app;
     },
-    restart() {
+    /** Closes the app (stopping analysis) and opens a new one over the same files, like reopening it. */
+    async restart() {
+      await app.close();
       app = build();
       return app;
     },
@@ -58,12 +71,19 @@ export async function testHarness() {
       now += ms;
     },
     chessCom,
+    engines,
     toolCalls,
+    /** Waits until background analysis has nothing running. */
+    async analysisIdle() {
+      await app.ready();
+      await app.analysis.idle();
+    },
     async saveSettings(patch: Partial<Settings> = {}) {
       const res = await app.inject({ method: "PUT", url: "/api/settings", payload: { ...VALID_SETTINGS, ...patch } });
       if (res.statusCode !== 200) throw new Error(`settings rejected: ${res.body}`);
     },
     async cleanup() {
+      await app.close();
       db.close();
       await rm(dir, { recursive: true, force: true });
     },

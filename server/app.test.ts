@@ -20,7 +20,7 @@ describe("settings", () => {
     const put = await h.app.inject({ method: "PUT", url: "/api/settings", payload: valid });
     expect(put.statusCode).toBe(200);
 
-    const res = await h.restart().inject({ method: "GET", url: "/api/settings" });
+    const res = await (await h.restart()).inject({ method: "GET", url: "/api/settings" });
     expect(res.json()).toEqual(valid);
     expect(JSON.parse(await readFile(h.settingsPath, "utf8"))).toEqual(valid);
   });
@@ -48,15 +48,17 @@ describe("settings", () => {
     ["contactEmail", "not-an-email"],
     ["stockfishPath", ""],
     ["ollamaUrl", "localhost:11434"],
-    ["engineMsPerPosition", 10],
-    ["engineMsPerPosition", 1.5],
-    ["engineMsPerPosition", "500"],
+    ["engineDepth", 5],
+    ["engineDepth", 16.5],
+    ["engineDepth", "16"],
+    ["deepDepth", 12],
+    ["engineWorkers", 0],
   ])("rejects an invalid %s (%j) and saves nothing", async (field, value) => {
     const res = await h.app.inject({ method: "PUT", url: "/api/settings", payload: { ...valid, [field]: value } });
     expect(res.statusCode).toBe(400);
     expect(res.json().errors).toHaveProperty(field);
 
-    const after = await h.restart().inject({ method: "GET", url: "/api/settings" });
+    const after = await (await h.restart()).inject({ method: "GET", url: "/api/settings" });
     expect(after.json()).toEqual(DEFAULT_SETTINGS);
   });
 });

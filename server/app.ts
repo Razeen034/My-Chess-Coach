@@ -7,6 +7,8 @@ import type { Db } from "./db.ts";
 import type { ChessComClient } from "./chesscom.ts";
 import { syncGames, UnknownPlayerError, type SyncResult } from "./importer.ts";
 import { listGames, ratingHistory } from "./games.ts";
+import { AnalysisService, type AnalysisConfig, type Scope } from "./analysis.ts";
+import type { Engine } from "./engine.ts";
 
 export type AppDeps = {
   settings: SettingsStore;
@@ -16,6 +18,8 @@ export type AppDeps = {
   chessCom: (contactEmail: string) => ChessComClient;
   /** Built browser app to serve, if any. */
   webDir?: string;
+  /** Starts one chess engine process. */
+  engines: (config: AnalysisConfig) => Engine;
   /** Current time in ms; injectable for tests. */
   now?: () => number;
 };
@@ -23,6 +27,26 @@ export type AppDeps = {
 /** The local server API: the seam every feature is tested through. */
 export function createApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({ logger: false });
+  const now = () => (deps.now ?? Date.now)();
+
+  const analysis = new AnalysisService({
+    db: deps.db,
+    engines: deps.engines,
+    now,
+    player: async () => (await deps.settings.load()).chessComUsername.toLowerCase(),
+    config: async () => {
+      const s = await deps.settings.load();
+      return {
+        pass1Depth: s.engineDepth,
+        pass2Depth: s.deepDepth,
+        workers: s.engineWorkers,
+        stockfishPath: s.stockfishPath,
+      };
+    },
+  });
+  app.decorate("analysis", analysis);
+  app.addHook("onReady", () => analysis.start());
+  app.addHook("onClose", () => analysis.stop());
 
   app.get("/api/settings", async () => deps.settings.load());
 
@@ -50,10 +74,14 @@ export function createApp(deps: AppDeps): FastifyInstance {
     if (!s.chessComUsername) {
       return reply.code(400).send({ error: "Set your Chess.com username in Settings first." });
     }
-    const now = (deps.now ?? Date.now)();
-    running ??= syncGames(deps.db, deps.chessCom(s.contactEmail), s.chessComUsername, { now }).finally(() => {
-      running = null;
-    });
+    running ??= syncGames(deps.db, deps.chessCom(s.contactEmail), s.chessComUsername, { now: now() })
+      .then(async (result) => {
+        await analysis.onGamesImported();
+        return result;
+      })
+      .finally(() => {
+        running = null;
+      });
     try {
       return await running;
     } catch (err) {
@@ -79,12 +107,56 @@ export function createApp(deps: AppDeps): FastifyInstance {
     }
     const s = await deps.settings.load();
     if (!s.chessComUsername) return { total: 0, games: [] };
-    return listGames(deps.db, s.chessComUsername, { range: { from, to }, limit, offset });
+    const page = listGames(deps.db, s.chessComUsername, { range: { from, to }, limit, offset });
+    return { ...page, games: page.games.map((g) => ({ ...g, analysis: analysis.gameStatus(g.url) })) };
   });
 
   app.get("/api/ratings", async () => {
     const s = await deps.settings.load();
     return s.chessComUsername ? ratingHistory(deps.db, s.chessComUsername) : [];
+  });
+
+  // ---- background analysis ----
+
+  app.get("/api/analysis", async () => analysis.status());
+
+  app.post("/api/analysis/estimate", async (req, reply) => {
+    const body = req.body as { scope?: unknown; reanalyse?: unknown } | undefined;
+    const scope = parseScope(body?.scope);
+    if (!scope) return reply.code(400).send({ error: SCOPE_HELP });
+    return analysis.estimate(scope, { reanalyse: body?.reanalyse === true });
+  });
+
+  app.post("/api/analysis/apply", async (req, reply) => {
+    const scope = parseScope((req.body as { scope?: unknown } | undefined)?.scope);
+    if (!scope) return reply.code(400).send({ error: SCOPE_HELP });
+    await analysis.apply(scope);
+    return analysis.status();
+  });
+
+  app.post("/api/analysis/reanalyse", async (req, reply) => {
+    const scope = parseScope((req.body as { scope?: unknown } | undefined)?.scope);
+    if (!scope) return reply.code(400).send({ error: SCOPE_HELP });
+    await analysis.reanalyse(scope);
+    return analysis.status();
+  });
+
+  app.post("/api/analysis/game", async (req, reply) => {
+    const url = (req.body as { url?: unknown } | undefined)?.url;
+    if (typeof url !== "string" || !analysis.analyseGame(url)) {
+      return reply.code(404).send({ error: "No Imported Game with that URL." });
+    }
+    return analysis.status();
+  });
+
+  app.post("/api/analysis/pause", async () => {
+    analysis.pause();
+    return analysis.status();
+  });
+
+  app.post("/api/analysis/resume", async () => {
+    analysis.resume();
+    return analysis.status();
   });
 
   if (deps.webDir && existsSync(deps.webDir)) {
@@ -98,4 +170,35 @@ export function createApp(deps: AppDeps): FastifyInstance {
 function optionalInt(v: string | undefined): number | undefined | null {
   if (v === undefined || v === "") return undefined;
   return /^-?\d+$/.test(v) ? Number(v) : null;
+}
+
+const SCOPE_HELP =
+  'scope must be {kind:"days",days}, {kind:"games",count}, {kind:"range",from?,to?} (seconds) or {kind:"all"}.';
+
+/** Validates an analysis scope from a request body. */
+export function parseScope(v: unknown): Scope | null {
+  if (typeof v !== "object" || v === null) return null;
+  const o = v as Record<string, unknown>;
+  const posInt = (x: unknown) => typeof x === "number" && Number.isInteger(x) && x > 0;
+  const optSec = (x: unknown) => x === undefined || (typeof x === "number" && Number.isInteger(x) && x >= 0);
+  switch (o.kind) {
+    case "all":
+      return { kind: "all" };
+    case "days":
+      return posInt(o.days) && (o.days as number) <= 36_500 ? { kind: "days", days: o.days as number } : null;
+    case "games":
+      return posInt(o.count) ? { kind: "games", count: o.count as number } : null;
+    case "range":
+      if (!optSec(o.from) || !optSec(o.to)) return null;
+      if (o.from !== undefined && o.to !== undefined && (o.from as number) >= (o.to as number)) return null;
+      return { kind: "range", from: o.from as number | undefined, to: o.to as number | undefined };
+    default:
+      return null;
+  }
+}
+
+declare module "fastify" {
+  interface FastifyInstance {
+    analysis: AnalysisService;
+  }
 }
