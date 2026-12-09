@@ -1,0 +1,48 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f5f2;
+  --card: #ffffff;
+  --text: #1d1d1b;
+  --muted: #6b6a66;
+  --border: #e2e0da;
+  --accent: #5d8a3a;
+  --ok: #3f8f3f;
+  --bad: #c0392b;
+  font-family: system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1a18;
+    --card: #262522;
+    --text: #ecebe7;
+    --muted: #a3a19b;
+    --border: #3a3935;
+    --accent: #81b64c;
+    --ok: #6cc06c;
+    --bad: #ef6f5e;
+  }
+}
+body { margin: 0; }
+.page { max-width: 640px; margin: 0 auto; padding: 32px 20px; }
+h1 { font-size: 1.6rem; margin: 0 0 24px; }
+h2 { font-size: 1.1rem; margin: 0 0 16px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 20px; }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; }
+.tool { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; }
+.tool .detail { color: var(--muted); }
+.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; align-self: center; }
+.dot.ok { background: var(--ok); }
+.dot.missing { background: var(--bad); }
+.dot.checking { background: var(--muted); }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
+.label { font-weight: 600; font-size: 0.9rem; }
+input { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
+input[aria-invalid="true"] { border-color: var(--bad); }
+.hint { color: var(--muted); font-size: 0.85rem; }
+.error { color: var(--bad); font-size: 0.85rem; }
+.ok { color: var(--ok); }
+.actions { display: flex; align-items: center; gap: 12px; }
+button { font: inherit; font-weight: 600; padding: 8px 18px; border-radius: 6px; border: none; background: var(--accent); color: #fff; cursor: pointer; }
+button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); padding: 4px 12px; font-weight: 500; }
