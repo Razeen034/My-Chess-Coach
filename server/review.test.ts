@@ -1,0 +1,100 @@
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { testHarness } from "./fixtures/testApp.ts";
+
+// Fixture games play 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5. In game 2004 the Player (Test_Pawn, 625) is White
+// against bishop_pair (615); it is inside the default 60-day analysis scope.
+const LINE = ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5"];
+const url = (id: string) => `https://www.chess.com/game/live/${id}`;
+
+let h: Awaited<ReturnType<typeof testHarness>>;
+beforeEach(async () => {
+  h = await testHarness();
+  await h.saveSettings();
+});
+afterEach(() => h.cleanup());
+
+const review = async (id: string) =>
+  h.app.inject({ method: "GET", url: `/api/review?url=${encodeURIComponent(url(id))}` });
+const syncAndSettle = async () => {
+  await h.app.inject({ method: "POST", url: "/api/sync" });
+  await h.analysisIdle();
+};
+
+describe("Game Review API", () => {
+  it("labels every move of an analysed game, from the mover's side", async () => {
+    await syncAndSettle();
+    const body = (await review("2004")).json();
+    expect(body.ready).toBe(true);
+    const { game, moves, startFen } = body.review;
+    expect(game).toMatchObject({ colour: "white", opponent: "bishop_pair", playerRating: 625, opponentRating: 615 });
+    expect(startFen).toBe("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+    expect(moves.map((m: { san: string }) => m.san)).toEqual(LINE);
+    expect(moves.map((m: { colour: string }) => m.colour)).toEqual(["white", "black", "white", "black", "white", "black"]);
+    expect(moves.map((m: { byPlayer: boolean }) => m.byPlayer)).toEqual([true, false, true, false, true, false]);
+    expect(moves.map((m: { moveNumber: number }) => m.moveNumber)).toEqual([1, 1, 2, 2, 3, 3]);
+    // The scripted engine scores every position here as level, so nothing was lost.
+    expect(moves.every((m: { label: string; bestMove: unknown }) => m.label === "Best" && m.bestMove === null)).toBe(true);
+    expect(moves[0]).toMatchObject({ expectedPointsBefore: 0.5, expectedPointsAfter: 0.5, expectedPointsLost: 0 });
+    expect(body.review.playerErrors).toEqual([]);
+  });
+
+  it("labels the Player's blunder and shows the Best Move; the opponent's error gets a label only", async () => {
+    // After 3.Bc4 the engine says Black is 4 pawns up; the Best Move instead was 3.Bb5.
+    h.engines.scoreAfter(LINE.slice(0, 5), { cp: 400 });
+    h.engines.bestMoveAfter(LINE.slice(0, 4), "f1b5");
+    await syncAndSettle();
+    const { moves, playerErrors } = (await review("2004")).json().review;
+
+    const bc4 = moves[4];
+    expect(bc4).toMatchObject({ san: "Bc4", byPlayer: true, label: "Blunder", bestMove: { uci: "f1b5", san: "Bb5" } });
+    expect(bc4.expectedPointsBefore).toBeCloseTo(0.5, 4);
+    expect(bc4.expectedPointsAfter).toBeLessThan(0.3);
+    expect(bc4.expectedPointsLost).toBeCloseTo(bc4.expectedPointsBefore - bc4.expectedPointsAfter, 4);
+    // For the evaluation bar: from White's side, plain engine win % (Black is 4 pawns up).
+    expect(bc4.whiteScoreAfter).toEqual({ cp: -400 });
+    expect(bc4.whiteWinAfter).toBeLessThan(25);
+
+    // Black's 3...Bc5 throws the advantage back: labelled, but no Best Move for the opponent.
+    expect(moves[5]).toMatchObject({ san: "Bc5", byPlayer: false, label: "Blunder", bestMove: null });
+    expect(playerErrors).toEqual([5]);
+  });
+
+  it("uses each player's own rating for Expected Points", async () => {
+    h.engines.scoreAfter(LINE.slice(0, 5), { cp: 400 });
+    await syncAndSettle();
+    const { moves } = (await review("2004")).json().review;
+    // Same 400 cp swing, different ratings (625 vs 615): slightly different Expected Points lost.
+    expect(moves[4].expectedPointsLost).not.toBe(moves[5].expectedPointsLost);
+  });
+
+  it("calls the engine's own move Best even when the evaluation dips", async () => {
+    h.engines.bestMoveAfter([], "e2e4");
+    h.engines.scoreAfter(LINE.slice(0, 1), { cp: 40 }); // after 1.e4, Black is "slightly better"
+    await syncAndSettle();
+    const { moves } = (await review("2004")).json().review;
+    expect(moves[0]).toMatchObject({ san: "e4", label: "Best", bestMove: null });
+    expect(moves[0].expectedPointsLost).toBeGreaterThan(0);
+  });
+
+  it("handles a game that ends in checkmate", async () => {
+    const dec = h.chessCom.monthUrl("2026-12");
+    const [base] = h.chessCom.games(dec);
+    h.chessCom.setMonth(dec, [{ ...base, pgn: "1. f3 e5 2. g4 Qh4# 0-1" }]);
+    await syncAndSettle();
+    const { moves } = (await review("3001")).json().review;
+    expect(moves.at(-1)).toMatchObject({ san: "Qh4#", label: "Best", expectedPointsAfter: 1 });
+  });
+
+  it("is not ready until the game is analysed", async () => {
+    await syncAndSettle();
+    expect((await review("1001")).json()).toEqual({ ready: false, analysis: null }); // outside the scope
+    await h.app.inject({ method: "POST", url: "/api/analysis/game", payload: { url: url("1001") } });
+    await h.analysisIdle();
+    expect((await review("1001")).json().ready).toBe(true);
+  });
+
+  it("rejects a missing or unknown game", async () => {
+    expect((await h.app.inject({ method: "GET", url: "/api/review" })).statusCode).toBe(400);
+    expect((await review("9999")).statusCode).toBe(404);
+  });
+});

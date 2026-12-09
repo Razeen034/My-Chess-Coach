@@ -9,6 +9,10 @@ import { syncGames, UnknownPlayerError, type SyncResult } from "./importer.ts";
 import { listGames, ratingHistory } from "./games.ts";
 import { AnalysisService, type AnalysisConfig, type Scope } from "./analysis.ts";
 import type { Engine } from "./engine.ts";
+import { buildReview } from "./review.ts";
+import { LiveService } from "./liveService.ts";
+import type { LiveSearcher } from "./live.ts";
+import { Chess } from "chess.js";
 
 export type AppDeps = {
   settings: SettingsStore;
@@ -20,6 +24,8 @@ export type AppDeps = {
   webDir?: string;
   /** Starts one chess engine process. */
   engines: (config: AnalysisConfig) => Engine;
+  /** Starts Game Review's strong, streaming engine. */
+  liveSearchers: (stockfishPath: string) => LiveSearcher;
   /** Current time in ms; injectable for tests. */
   now?: () => number;
 };
@@ -45,8 +51,19 @@ export function createApp(deps: AppDeps): FastifyInstance {
     },
   });
   app.decorate("analysis", analysis);
+  const live = new LiveService({
+    analysis,
+    searchers: deps.liveSearchers,
+    config: async () => {
+      const s = await deps.settings.load();
+      return { stockfishPath: s.stockfishPath, threads: s.reviewThreads, seconds: s.reviewSeconds };
+    },
+  });
   app.addHook("onReady", () => analysis.start());
-  app.addHook("onClose", () => analysis.stop());
+  app.addHook("onClose", async () => {
+    live.close();
+    await analysis.stop();
+  });
 
   app.get("/api/settings", async () => deps.settings.load());
 
@@ -114,6 +131,34 @@ export function createApp(deps: AppDeps): FastifyInstance {
   app.get("/api/ratings", async () => {
     const s = await deps.settings.load();
     return s.chessComUsername ? ratingHistory(deps.db, s.chessComUsername) : [];
+  });
+
+  // ---- Game Review ----
+
+  // Query: url. Ready games return the labelled moves; others return their analysis status.
+  app.get("/api/review", async (req, reply) => {
+    const url = (req.query as { url?: string }).url;
+    if (!url) return reply.code(400).send({ error: "url is required." });
+    const result = buildReview(deps.db, analysis, url);
+    if (!result) return reply.code(404).send({ error: "No Imported Game with that URL." });
+    return result;
+  });
+
+  // Server-sent events: the engine's top 3 moves for `fen`, improving until the search finishes.
+  app.get("/api/live", async (req, reply) => {
+    const fen = (req.query as { fen?: string }).fen;
+    if (!fen || !validFen(fen)) return reply.code(400).send({ error: "A valid FEN is required." });
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+    const signal = { cancelled: false };
+    req.raw.on("close", () => live.cancel(signal));
+    try {
+      await live.stream(fen, (view) => res.write(`data: ${JSON.stringify(view)}\n\n`), signal);
+    } catch (err) {
+      res.write(`event: failure\ndata: ${JSON.stringify({ error: (err as Error).message })}\n\n`);
+    }
+    res.end();
   });
 
   // ---- background analysis ----
@@ -200,5 +245,14 @@ export function parseScope(v: unknown): Scope | null {
 declare module "fastify" {
   interface FastifyInstance {
     analysis: AnalysisService;
+  }
+}
+
+function validFen(fen: string): boolean {
+  try {
+    new Chess(fen);
+    return true;
+  } catch {
+    return false;
   }
 }

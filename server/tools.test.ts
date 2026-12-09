@@ -29,7 +29,8 @@ describe("checkStockfish", () => {
       "fake-engine",
       'read line; echo "id name Stockfish 18"; echo "id author T. Romstad"; echo "uciok"; sleep 5',
     );
-    expect(await checkStockfish(path)).toEqual({ ok: true, detail: "Stockfish 18 is ready." });
+    // Generous timeout: other test files run real Stockfish at the same time.
+    expect(await checkStockfish(path, 15_000)).toEqual({ ok: true, detail: "Stockfish 18 is ready." });
   });
 
   it("reports a missing binary", async () => {
