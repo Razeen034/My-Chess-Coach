@@ -4,6 +4,7 @@ import type { AnalysisService, GameAnalysisStatus } from "./analysis.ts";
 import type { Evaluation, Score } from "./engine.ts";
 import { gamePositions, winChance, type GamePosition } from "./positions.ts";
 import { ERROR_LABELS, expectedPoints, flip, labelFor, type Label } from "./classify.ts";
+import { openingBook, type Opening } from "./openings.ts";
 
 export type ReviewedMove = {
   /** 1-based half-move number. */
@@ -24,6 +25,13 @@ export type ReviewedMove = {
   expectedPointsLost: number;
   /** The engine's Best Move from the position before; present only on the Player's errors. */
   bestMove: { uci: string; san: string } | null;
+  /**
+   * A Book move: still following opening theory (every move so far, including this one, is in the book).
+   * Shown alongside the quality label, never instead of it.
+   */
+  book: boolean;
+  /** On Book moves, the opening reached so far (the latest named line along the game). */
+  opening: Opening | null;
   /** The stored evaluation of the position after the move, from White's side, for the evaluation bar. */
   whiteScoreAfter: Score;
   /** Plain engine win chance for White after the move, 0–100 (no rating adjustment). */
@@ -48,6 +56,10 @@ export type GameReview = {
   moves: ReviewedMove[];
   /** Plies of the Player's Inaccuracies, Mistakes and Blunders, in order: the stops for "next error". */
   playerErrors: number[];
+  /** The deepest named opening the game reached while in Book. */
+  opening: Opening | null;
+  /** The ply of the first move that left opening theory; null if the game never left it (or was never in it). */
+  leftBookAt: number | null;
 };
 
 export type ReviewResult =
@@ -84,6 +96,10 @@ export function buildReview(db: Db, analysis: AnalysisService, url: string): Rev
   } as Record<"white" | "black", number>;
 
   const moves: ReviewedMove[] = [];
+  const book = openingBook();
+  let inBook = true;
+  let opening: Opening | null = null;
+  let leftBookAt: number | null = null;
   for (let i = 0; i + 1 < positions.length; i++) {
     const before = positions[i]!;
     const after = positions[i + 1]!;
@@ -100,6 +116,12 @@ export function buildReview(db: Db, analysis: AnalysisService, url: string): Rev
     const whiteAfter = colour === "white" ? flip(afterScore) : afterScore;
     const label = labelFor(lost, playedBest);
     const byPlayer = colour === playerColour;
+    const isBook = inBook && book.isBook(after.key);
+    if (isBook) opening = book.nameAt(after.key) ?? opening;
+    else if (inBook) {
+      inBook = false;
+      leftBookAt = i + 1;
+    }
 
     moves.push({
       ply: i + 1,
@@ -117,6 +139,8 @@ export function buildReview(db: Db, analysis: AnalysisService, url: string): Rev
       bestMove: byPlayer && ERROR_LABELS.has(label) ? { uci: best.move, san: sanOf(before.fen, best.move) } : null,
       whiteScoreAfter: whiteAfter,
       whiteWinAfter: Math.round(winChance(whiteAfter) * 1000) / 10,
+      book: isBook,
+      opening: isBook ? opening : null,
     });
   }
 
@@ -136,6 +160,8 @@ export function buildReview(db: Db, analysis: AnalysisService, url: string): Rev
       startFen: positions[0]!.fen,
       ...startEval(positions[0]!, evals),
       moves,
+      opening,
+      leftBookAt,
       playerErrors: moves.filter((m) => m.byPlayer && ERROR_LABELS.has(m.label)).map((m) => m.ply),
     },
   };

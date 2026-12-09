@@ -197,3 +197,9 @@ select { font: inherit; padding: 7px 10px; border: 1px solid var(--border); bord
 .legend .swatch-arrow { width: 22px; height: 4px; border-radius: 2px; position: relative; }
 .legend .swatch-arrow::after { content: ""; position: absolute; right: -5px; top: -3px; border-left: 6px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
 .legend strong { color: var(--text); font-weight: 600; }
+
+/* Book moves */
+.opening-line { margin: 0 0 10px; font-weight: 600; }
+.book-icon { margin-left: 4px; font-size: 0.75rem; }
+.book-note { margin: 0 0 6px; }
+.book-tag { display: inline-block; font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #8a6d3b; color: #fff; }

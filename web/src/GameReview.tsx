@@ -245,6 +245,18 @@ export function ReviewView({ review, initialPly = 0, liveEnabled = true }: { rev
             Chess.com
           </a>
         </p>
+        {review.opening && (
+          <p className="opening-line">
+            <span aria-hidden>📖</span> {review.opening.name} <span className="hint">({review.opening.eco})</span>
+            {review.leftBookAt !== null && (
+              <span className="hint">
+                {" "}
+                · left opening theory at move {moves[review.leftBookAt - 1]!.moveNumber}
+                {moves[review.leftBookAt - 1]!.colour === "white" ? "." : "..."} {moves[review.leftBookAt - 1]!.san}
+              </span>
+            )}
+          </p>
+        )}
         <ul className="label-counts" aria-label="Your moves by label">
           {LABEL_ORDER.map((l) => (
             <li key={l}>
@@ -331,7 +343,12 @@ export function ReviewView({ review, initialPly = 0, liveEnabled = true }: { rev
               onUndo={() => setExplored((xs) => xs.slice(0, -1))}
             />
           ) : (
-            <MoveDetail move={move} prevWhiteWin={ply > 0 ? moves[ply - 1]!.whiteWinAfter : review.startWhiteWin} result={game.result} />
+            <MoveDetail
+              move={move}
+              prevWhiteWin={ply > 0 ? moves[ply - 1]!.whiteWinAfter : review.startWhiteWin}
+              result={game.result}
+              leftBook={move !== undefined && move.ply === review.leftBookAt ? review.opening : undefined}
+            />
           )}
           <TopMoves
             view={top}
@@ -386,11 +403,23 @@ export function Legend() {
           {LABEL_SYMBOL[l]} {l}
         </span>
       ))}
+      <span className="item">📖 Book: opening theory</span>
     </div>
   );
 }
 
-function MoveDetail({ move, prevWhiteWin, result }: { move?: ReviewedMove; prevWhiteWin: number; result: string }) {
+function MoveDetail({
+  move,
+  prevWhiteWin,
+  result,
+  leftBook,
+}: {
+  move?: ReviewedMove;
+  prevWhiteWin: number;
+  result: string;
+  /** Set on the move that left opening theory: the opening it left (null if never in a named one). */
+  leftBook?: { name: string } | null;
+}) {
   if (!move) return <div className="move-detail hint">Final position: you {result === "draw" ? "drew" : result === "win" ? "won" : "lost"}. Go back with ◀, or play a move on the board.</div>;
   const who = move.byPlayer ? "Your" : "Opponent's";
   const mine = (w: number) => (move.colour === "white" ? w : 100 - w);
@@ -412,6 +441,14 @@ function MoveDetail({ move, prevWhiteWin, result }: { move?: ReviewedMove; prevW
         {who} win chance: <strong>{Math.round(before)}%</strong> → <strong>{Math.round(after)}%</strong>
         {after < before - 0.5 && <span className="hint"> (−{Math.round(before - after)})</span>}
       </p>
+      {move.book && move.opening && (
+        <p className="book-note">
+          <span className="book-tag">📖 Book</span> {move.opening.name}
+        </p>
+      )}
+      {leftBook !== undefined && (
+        <p className="book-note hint">Left opening theory here{leftBook ? ` (after ${leftBook.name})` : ""}.</p>
+      )}
       {move.bestMove && (
         <p className="best-move">
           Best was <strong>{move.bestMove.san}</strong> <span className="hint">(blue arrow)</span>
@@ -544,7 +581,14 @@ function MoveList({ moves, ply, onSelect }: { moves: ReviewedMove[]; ply: number
   const cell = (m?: ReviewedMove) =>
     m ? (
       <button type="button" className={`move ${m.ply === ply ? "current" : ""} ${m.byPlayer ? "mine" : ""}`} onClick={() => onSelect(m.ply)}>
-        <span className="san">{m.san}</span>
+        <span className="san">
+          {m.san}
+          {m.book && (
+            <span className="book-icon" title={m.opening ? `Book: ${m.opening.name}` : "Book"} aria-label="Book">
+              📖
+            </span>
+          )}
+        </span>
         <span className={`tag ${m.label.toLowerCase()}`}>
           <span aria-hidden>{LABEL_SYMBOL[m.label]}</span> {m.label}
         </span>
