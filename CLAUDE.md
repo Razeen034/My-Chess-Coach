@@ -1,3 +1,7 @@
+## Start here
+
+Start each session by reading `docs/handoff.md`: current state, next step, and decisions not recorded elsewhere. Each `/handoff` overwrites that file (git keeps the history).
+
 ## Agent skills
 
 ### Issue tracker

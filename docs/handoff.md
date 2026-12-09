@@ -1,43 +1,32 @@
 # Handoff: My Chess Coach
 
-_Next session: finish #4, then implement #5 (Game Review)._
+_Next session: implement #5 (Game Review)._
 
-Written 2026-12-09 17:13 EST. Every claim below was true then but may have moved on. Check branches, PRs and issues (`git status`, `gh pr list`, `gh issue view 4`/`5`) before acting on any of it.
+Written 2026-12-09 17:29 EST. Every claim below was true then but may have moved on. Check branches, PRs and issues (`git status`, `gh pr list`, `gh issue view 5`) before acting on any of it.
 
 ## Where things stand
 
 - **Repo:** `/Users/razeen/Desktop/My-Chess-Coach`, which is public at https://github.com/Razeen034/My-Chess-Coach. The tracker is GitHub Issues (see `CLAUDE.md`, `docs/agents/`).
-- **Merged:** #2 (skeleton/Settings, PR #11) and #3 (import, PR #12).
-- **PR #13 is OPEN** (game list paging, date filter, interactive rating graph), on branch `games-filter-and-rating-graph`. It's a user request outside the spec.
-- **#4 (Background analysis) is built but NOT committed.**
-  - It's on branch `issue-4-background-analysis`, which is stacked on #13's branch.
-  - 115 tests pass and `npm run typecheck` is clean, including real-Stockfish tests.
-  - The user hasn't been asked to commit it yet.
-  - Issue #4's body was rewritten with the agreed design (scope by count, date or all; two passes; progress/ETA; pause; persistence). Read it.
-- **The user's dev server is running.** It was started with `npm run dev` (`tsx watch`) on this branch, listening on 127.0.0.1:3001, and it's analysing the user's real database (`data/coach.sqlite`, last 60 days = 252 games).
+- **Done and on `master`:**
+  - #2 skeleton/Settings (PR #11)
+  - #3 import (PR #12)
+  - game list paging, date filter and interactive rating graph (PR #13; a user request outside the spec)
+  - #4 background analysis (PR #14, which landed on `master` via #15)
+- Local checkout: `master`, up to date; the only local change is this handoff file (uncommitted when written). No open PRs. Open issues: #5–#10 (tickets) and #1 (spec).
+- **#4's design** is in the body of issue #4 and the PR #14 description; read them.
+  - The Player chooses the scope (last N games, last N days, a date range, or all). The default is 60 days, and the user currently has 30 days.
+  - Two passes: depth 16 on every position, then depth 20 around suspicious moves.
+  - Eight engines analyse several games side by side. A position cache and in-flight sharing avoid repeated work.
+  - Time left comes from measured pace. Pause survives restarts.
+- **Measured on the user's M6:** about 7.5 s per game.
+  - About 50% of positions on 600-level games need the deep pass.
+  - The M6 has 2 Super + 4 Performance + 6 Efficiency cores.
+  - Stockfish 19, one thread: depth 16 ≈ 148 ms; depth 20 MultiPV 2 ≈ 1.7 s per position.
+- **The user's app may be running** (`npm run dev`, 127.0.0.1:3001, real data in `data/coach.sqlite`).
   - `tsx watch` restarts it whenever you edit server files.
-  - Don't start another analysing server alongside it: two runs fight for the 12 cores, which already happened once and skewed the timings.
+  - Don't start a second analysing server alongside it: two runs fight for the cores.
   - Read progress with `curl localhost:3001/api/analysis`.
-
-## Do first: finish #4
-
-1. **Measure real throughput on the user's running app.** Poll `/api/analysis` for a few minutes.
-   - At 17:13: 39/252 analysed, about 2,000 s estimated for the remaining 213 games (about 9.5 s/game).
-   - Before the fixes below it was about 40 s/game.
-   - If it's still far off, profile before changing the design.
-2. **Report the measured speed to the user.** Ask before committing.
-3. **Commit, then open a PR** with base `games-filter-and-rating-graph` (or `master` if #13 has merged), `Closes #4`, using the `pr` skill.
-
-**Fixes already made in this session after measuring (uncommitted):**
-- Several games run at once (`lanes = workers/2`), all feeding one `EnginePool`, so no game waits on another's slowest search.
-- Pass 2 runs MultiPV 2 only on the before-position of a suspicious move, and MultiPV 1 on the after-position. The old i+2 search was dropped.
-- Identical searches in flight are shared (`inflight` map), because games analysed side by side share opening positions.
-- The time estimate now uses this Mac's measured wall-clock pace per position, saved in `app_state` under `pace:<d1>:<d2>:<workers>`. The starting guess is 0.25 s/position at 8 workers.
-
-**Facts behind those fixes:**
-- On 600-level games, about **50% of positions** need the deep pass, not the 20% assumed.
-- The M6 has 2 Super + 4 Performance + 6 Efficiency cores.
-- Stockfish 19, single thread, measured per position: depth 16 ≈ 148 ms; depth 20 MultiPV 2 ≈ 1.7 s; depth 22 MultiPV 2 ≈ 4.2 s.
+- **Merging stacked PRs:** a stacked PR merged straight after its base landed on the base branch instead of `master` (that's what #15 fixed). Before the user merges dependent PRs, check each PR's base.
 
 ## Then: implement #5, Game Review with the core labels and Best Move
 
