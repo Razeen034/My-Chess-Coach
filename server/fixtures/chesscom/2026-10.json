@@ -1,0 +1,116 @@
+{
+ "games": [
+  {
+   "url": "https://www.chess.com/game/live/1001",
+   "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.10.01\"]\n[White \"Test_Pawn\"]\n[Black \"rook_raider\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 1-0",
+   "time_control": "600",
+   "end_time": 1790000000,
+   "rated": true,
+   "uuid": "uuid-1001",
+   "initial_setup": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "fen": "x",
+   "time_class": "rapid",
+   "rules": "chess",
+   "white": {
+    "rating": 612,
+    "result": "win",
+    "@id": "x",
+    "username": "Test_Pawn",
+    "uuid": "u1"
+   },
+   "black": {
+    "rating": 640,
+    "result": "resigned",
+    "@id": "x",
+    "username": "rook_raider",
+    "uuid": "u2"
+   },
+   "eco": "https://www.chess.com/openings/Italian-Game",
+   "accuracies": {
+    "white": 78.4,
+    "black": 61.2
+   }
+  },
+  {
+   "url": "https://www.chess.com/game/live/1002",
+   "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.10.01\"]\n[White \"Test_Pawn\"]\n[Black \"blitzer\"]\n[Result \"0-1\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 0-1",
+   "time_control": "180",
+   "end_time": 1790000100,
+   "rated": true,
+   "uuid": "uuid-1002",
+   "initial_setup": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "fen": "x",
+   "time_class": "blitz",
+   "rules": "chess",
+   "white": {
+    "rating": 450,
+    "result": "timeout",
+    "@id": "x",
+    "username": "Test_Pawn",
+    "uuid": "u1"
+   },
+   "black": {
+    "rating": 470,
+    "result": "win",
+    "@id": "x",
+    "username": "blitzer",
+    "uuid": "u2"
+   },
+   "eco": "https://www.chess.com/openings/Italian-Game"
+  },
+  {
+   "url": "https://www.chess.com/game/live/1003",
+   "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.10.01\"]\n[White \"Test_Pawn\"]\n[Black \"fischer_fan\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 1-0",
+   "time_control": "600",
+   "end_time": 1790000200,
+   "rated": true,
+   "uuid": "uuid-1003",
+   "initial_setup": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "fen": "x",
+   "time_class": "rapid",
+   "rules": "chess960",
+   "white": {
+    "rating": 615,
+    "result": "win",
+    "@id": "x",
+    "username": "Test_Pawn",
+    "uuid": "u1"
+   },
+   "black": {
+    "rating": 600,
+    "result": "checkmated",
+    "@id": "x",
+    "username": "fischer_fan",
+    "uuid": "u2"
+   },
+   "eco": "https://www.chess.com/openings/Italian-Game"
+  },
+  {
+   "url": "https://www.chess.com/game/live/1004",
+   "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.10.01\"]\n[White \"knight_owl\"]\n[Black \"TEST_PAWN\"]\n[Result \"1/2-1/2\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 1/2-1/2",
+   "time_control": "600+5",
+   "end_time": 1790000300,
+   "rated": true,
+   "uuid": "uuid-1004",
+   "initial_setup": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "fen": "x",
+   "time_class": "rapid",
+   "rules": "chess",
+   "white": {
+    "rating": 630,
+    "result": "agreed",
+    "@id": "x",
+    "username": "knight_owl",
+    "uuid": "u1"
+   },
+   "black": {
+    "rating": 618,
+    "result": "agreed",
+    "@id": "x",
+    "username": "TEST_PAWN",
+    "uuid": "u2"
+   },
+   "eco": "https://www.chess.com/openings/Italian-Game"
+  }
+ ]
+}
