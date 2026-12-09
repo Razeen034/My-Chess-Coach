@@ -7,7 +7,12 @@ export type Settings = {
   stockfishPath: string;
   ollamaUrl: string;
   ollamaModel: string;
-  engineMsPerPosition: number;
+  /** Pass 1 search depth, used on every position. */
+  engineDepth: number;
+  /** Pass 2 search depth, used on suspicious moves. */
+  deepDepth: number;
+  /** Stockfish processes run in parallel. */
+  engineWorkers: number;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -16,7 +21,9 @@ export const DEFAULT_SETTINGS: Settings = {
   stockfishPath: "/opt/homebrew/bin/stockfish",
   ollamaUrl: "http://localhost:11434",
   ollamaModel: "",
-  engineMsPerPosition: 500,
+  engineDepth: 16,
+  deepDepth: 20,
+  engineWorkers: 8,
 };
 
 export type FieldErrors = Partial<Record<keyof Settings, string>>;
@@ -36,6 +43,7 @@ export function validateSettings(input: unknown): ValidationResult {
   const raw = { ...DEFAULT_SETTINGS, ...(input as Record<string, unknown>) };
   const errors: FieldErrors = {};
 
+  const num = (key: keyof Settings): number => (typeof raw[key] === "number" ? (raw[key] as number) : NaN);
   const str = (key: keyof Settings): string => {
     const v = raw[key];
     if (typeof v !== "string") {
@@ -51,7 +59,9 @@ export function validateSettings(input: unknown): ValidationResult {
     stockfishPath: str("stockfishPath"),
     ollamaUrl: str("ollamaUrl"),
     ollamaModel: str("ollamaModel"),
-    engineMsPerPosition: typeof raw.engineMsPerPosition === "number" ? raw.engineMsPerPosition : NaN,
+    engineDepth: num("engineDepth"),
+    deepDepth: num("deepDepth"),
+    engineWorkers: num("engineWorkers"),
   };
 
   if (settings.chessComUsername && !USERNAME.test(settings.chessComUsername)) {
@@ -66,13 +76,13 @@ export function validateSettings(input: unknown): ValidationResult {
   if (!errors.ollamaUrl && !isHttpUrl(settings.ollamaUrl)) {
     errors.ollamaUrl = "Must be an http(s) URL.";
   }
-  if (
-    !Number.isInteger(settings.engineMsPerPosition) ||
-    settings.engineMsPerPosition < 50 ||
-    settings.engineMsPerPosition > 10_000
-  ) {
-    errors.engineMsPerPosition = "Whole number of milliseconds, 50–10000.";
+  const intIn = (v: number, lo: number, hi: number) => Number.isInteger(v) && v >= lo && v <= hi;
+  if (!intIn(settings.engineDepth, 6, 30)) errors.engineDepth = "Whole number, 6–30.";
+  if (!intIn(settings.deepDepth, 6, 40)) errors.deepDepth = "Whole number, 6–40.";
+  else if (!errors.engineDepth && settings.deepDepth < settings.engineDepth) {
+    errors.deepDepth = "Must be at least the pass 1 depth.";
   }
+  if (!intIn(settings.engineWorkers, 1, 64)) errors.engineWorkers = "Whole number, 1–64.";
 
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, settings };
 }

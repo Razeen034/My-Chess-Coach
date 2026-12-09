@@ -100,3 +100,19 @@ table.games { width: 100%; border-collapse: collapse; margin-top: 12px; font-siz
 .refetching { opacity: 0.55; transition: opacity 0.15s; }
 .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
 .pager-buttons { display: flex; gap: 8px; }
+
+/* Analysis panel */
+.analysis-status p { margin: 0 0 8px; }
+.progress { height: 8px; background: var(--grid); border-radius: 4px; overflow: hidden; margin-bottom: 14px; }
+.progress-fill { height: 100%; background: var(--series); border-radius: 4px; transition: width 0.4s; }
+.scope-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 8px; }
+.field-inline { display: flex; flex-direction: column; gap: 3px; }
+select { font: inherit; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
+.field-inline input[type="number"] { width: 110px; }
+.estimate { margin-top: 12px; }
+.estimate p { margin: 0 0 10px; }
+.status { font-size: 0.82rem; font-weight: 600; }
+.status.done { color: var(--ok); }
+.status.analysing { color: var(--series); }
+.status.queued, .status.failed { color: var(--muted); }
+.link-button { background: none; border: none; padding: 0; color: var(--series); font-weight: 600; font-size: 0.82rem; cursor: pointer; text-decoration: underline; }

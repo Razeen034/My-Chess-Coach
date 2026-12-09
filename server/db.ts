@@ -30,6 +30,25 @@ const MIGRATIONS: string[] = [
    );`,
   // When each archive month was last asked of Chess.com (ms since epoch), so old months can be rechecked weekly.
   `ALTER TABLE archive_months ADD COLUMN checked_at INTEGER;`,
+  // Background analysis: a position cache shared by all games, per-game status, and app-level state.
+  `CREATE TABLE position_evals (
+     key       TEXT NOT NULL,      -- FEN without move counters
+     multipv   INTEGER NOT NULL,
+     depth     INTEGER NOT NULL,
+     lines     TEXT NOT NULL,      -- JSON Line[]
+     PRIMARY KEY (key, multipv)
+   );
+   CREATE TABLE game_analysis (
+     url          TEXT PRIMARY KEY REFERENCES imported_games(url),
+     status       TEXT NOT NULL CHECK (status IN ('queued','done','failed')),
+     priority     INTEGER NOT NULL DEFAULT 0,  -- on-demand games jump the queue
+     plies        INTEGER,
+     pass1_depth  INTEGER,
+     pass2_depth  INTEGER,
+     done_at      INTEGER
+   );
+   CREATE INDEX game_analysis_queue ON game_analysis (status, priority DESC);
+   CREATE TABLE app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
 ];
 
 /** Opens (creating if needed) the coach's SQLite database and brings its schema up to date. */
