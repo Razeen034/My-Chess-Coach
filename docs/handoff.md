@@ -2,7 +2,7 @@
 
 Written 2026-12-10 11:56 EST. Every claim below was true then but may have moved on. Check branches, PRs and issues (`git status`, `gh pr list`, `gh issue list`) before acting on any of it.
 
-_Next session: ask whether to close spec #1, and whether the user has Chess.com's per-move labels for the comparison game (below). Then ask what comes next; the Game Review spec is finished._
+_Next session: ask whether the user has Chess.com's per-move labels for the comparison game (below). Then ask what comes next: the Game Review spec (#1) is finished and closed; the next features in its intro are Training, Book Openings and Sparring, each needing a spec first._
 
 ## Where things stand
 
@@ -15,7 +15,7 @@ _Next session: ask whether to close spec #1, and whether the user has Chess.com'
   - #8 rule-based Reasons (PR #20)
   - #9 Explanations worded by Ollama (PR #21)
   - #22 time-estimate bug (PR #23)
-- **Open:** only spec #1. All 9 of its sub-issues are closed.
+- **Open:** nothing. Spec #1 was closed on 2026-12-10 with a comment listing its tickets and PRs.
 - **The user's app** (`npm run dev`: API on 127.0.0.1:3001, Vite on 5173, real data in `data/coach.sqlite`) was running at 11:56. It reloads on edits; never start a second analysing server alongside it. Check it through `curl localhost:3001/api/...`. A safe way to run review code without it is a script over a `sqlite3 .backup` copy of the DB in the scratchpad, with a stub `analysis` that reads `position_evals`.
 - **Analysis:** all 512 games in the queue are done; scope is the last 30 days (166 games, all analysed). The pace for estimates is unmeasured since #22 (starting guess 0.25 s/position), so "all games" reads ~15 h until a real run of ≥ 30 searched positions.
 - **Ollama:** not installed on this Mac and no model set in Settings, so Game Review shows the rule-based sentences. Nothing in #9 has run against a real model. To try it: install Ollama, `ollama pull qwen3:14b`, set the model in Settings.
