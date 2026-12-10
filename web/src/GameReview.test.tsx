@@ -23,9 +23,9 @@ const review: GameReview = {
   startWhiteScore: { cp: 0 },
   startWhiteWin: 50,
   moves: [
-    { ply: 1, moveNumber: 1, colour: "white", byPlayer: true, san: "e4", uci: "e2e4", fenBefore: start, fenAfter: afterE4, label: "Book", expectedPointsBefore: 0.5, expectedPointsAfter: 0.5, expectedPointsLost: 0, bestMove: null, whiteScoreAfter: { cp: 0 }, whiteWinAfter: 50, book: true, opening: { eco: "C20", name: "King's Pawn Game" } },
-    { ply: 2, moveNumber: 1, colour: "black", byPlayer: false, san: "e5", uci: "e7e5", fenBefore: afterE4, fenAfter: afterE5, label: "Book", expectedPointsBefore: 0.5, expectedPointsAfter: 0.47, expectedPointsLost: 0.03, bestMove: null, whiteScoreAfter: { cp: 33 }, whiteWinAfter: 53, book: true, opening: { eco: "C20", name: "King's Pawn Game" } },
-    { ply: 3, moveNumber: 2, colour: "white", byPlayer: true, san: "Qh5", uci: "d1h5", fenBefore: afterE5, fenAfter: afterQh5, label: "Mistake", expectedPointsBefore: 0.53, expectedPointsAfter: 0.41, expectedPointsLost: 0.12, bestMove: { uci: "g1f3", san: "Nf3" }, whiteScoreAfter: { cp: -98 }, whiteWinAfter: 41, book: false, opening: null },
+    { ply: 1, moveNumber: 1, colour: "white", byPlayer: true, san: "e4", uci: "e2e4", fenBefore: start, fenAfter: afterE4, label: "Book", expectedPointsBefore: 0.5, expectedPointsAfter: 0.5, expectedPointsLost: 0, bestMove: null, reason: null, whiteScoreAfter: { cp: 0 }, whiteWinAfter: 50, book: true, opening: { eco: "C20", name: "King's Pawn Game" } },
+    { ply: 2, moveNumber: 1, colour: "black", byPlayer: false, san: "e5", uci: "e7e5", fenBefore: afterE4, fenAfter: afterE5, label: "Book", expectedPointsBefore: 0.5, expectedPointsAfter: 0.47, expectedPointsLost: 0.03, bestMove: null, reason: null, whiteScoreAfter: { cp: 33 }, whiteWinAfter: 53, book: true, opening: { eco: "C20", name: "King's Pawn Game" } },
+    { ply: 3, moveNumber: 2, colour: "white", byPlayer: true, san: "Qh5", uci: "d1h5", fenBefore: afterE5, fenAfter: afterQh5, label: "Mistake", expectedPointsBefore: 0.53, expectedPointsAfter: 0.41, expectedPointsLost: 0.12, bestMove: { uci: "g1f3", san: "Nf3" }, reason: { facts: [{ kind: "positionWorse", expectedPointsBefore: 0.53, expectedPointsAfter: 0.41, text: "No material is lost straight away, but your position gets worse." }] }, whiteScoreAfter: { cp: -98 }, whiteWinAfter: 41, book: false, opening: null },
   ],
   playerErrors: [3],
   summary: {
@@ -72,10 +72,11 @@ describe("ReviewView (smoke)", () => {
     expect(html).toContain("King&#x27;s Pawn Game");
   });
 
-  it("at the Player's error, shows its label, Expected Points and the Best Move", () => {
+  it("at the Player's error, shows its label, Expected Points, the Best Move and the reason", () => {
     const ply = nextError(review.playerErrors, 0)!;
     const html = renderToString(<ReviewView review={review} initialPly={ply} liveEnabled={false} />).replaceAll("<!-- -->", "");
     expect(html).toContain("Best was <strong>Nf3</strong>");
+    expect(html).toContain('<ul class="reasons"><li>No material is lost straight away, but your position gets worse.</li></ul>');
     expect(html).toMatch(/Your win chance: <strong>53%<\/strong> → <strong>41%<\/strong>/);
     expect(html).toContain("Engine&#x27;s top 3 for White");
     expect(html).toContain("Left opening theory here (after King&#x27;s Pawn Game).");

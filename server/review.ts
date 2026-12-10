@@ -7,6 +7,7 @@ import { ERROR_LABELS, LABELS, expectedPoints, finalLabel, flip, labelFor, type 
 import { gameAccuracy } from "./accuracy.ts";
 import { materialGivenUp } from "./sacrifice.ts";
 import type { Opening, OpeningBook } from "./openings.ts";
+import { findReason, type Reason } from "./reasons.ts";
 
 export type ReviewedMove = {
   /** 1-based half-move number. */
@@ -28,6 +29,8 @@ export type ReviewedMove = {
   expectedPointsLost: number;
   /** The engine's Best Move from the position before; present only on the Player's errors. */
   bestMove: { uci: string; san: string } | null;
+  /** Why the move was an error, from built-in rules; present only on the Player's errors. */
+  reason: Reason | null;
   /** A Book move: still following opening theory (every move so far, including this one, is in the book). */
   book: boolean;
   /** On Book moves, the opening reached so far (the latest named line along the game). */
@@ -163,6 +166,7 @@ export function buildReview(db: Db, analysis: AnalysisService, url: string, book
       leftBookAt = i + 1;
     }
 
+    const playerError = byPlayer && ERROR_LABELS.has(label);
     moves.push({
       ply: i + 1,
       moveNumber: Number(before.fen.split(" ")[5]),
@@ -176,7 +180,19 @@ export function buildReview(db: Db, analysis: AnalysisService, url: string, book
       expectedPointsBefore: round(epBefore),
       expectedPointsAfter: round(epAfter),
       expectedPointsLost: round(lost),
-      bestMove: byPlayer && ERROR_LABELS.has(label) ? { uci: best.move, san: sanOf(before.fen, best.move) } : null,
+      bestMove: playerError ? { uci: best.move, san: sanOf(before.fen, best.move) } : null,
+      reason: playerError
+        ? findReason({
+            fen: before.fen,
+            played: before.played!,
+            best,
+            reply: after.terminal ? null : evals.get(after.key)!.lines[0]!,
+            expectedPointsBefore: epBefore,
+            expectedPointsAfter: epAfter,
+            label,
+            opponentMove: i > 0 ? { san: moves[i - 1]!.san, label: moves[i - 1]!.label } : null,
+          })
+        : null,
       whiteScoreAfter: whiteAfter,
       whiteWinAfter: Math.round(winChance(whiteAfter) * 1000) / 10,
       book: isBook,

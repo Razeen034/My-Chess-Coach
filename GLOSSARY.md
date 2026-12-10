@@ -55,6 +55,10 @@ A move that loses a large share of **Expected Points**; the worst label.
 **Miss**:
 A move that fails to take advantage of the opponent's **Inaccuracy**, **Mistake** or **Blunder**: it gives back at least half of what that error handed over, without ending up worse off than before it (that would be a plain error).
 
+**Reason**:
+Why one of the **Player**'s **Inaccuracies**, **Mistakes**, **Blunders** or **Misses** went wrong, as facts found by built-in rules from the engine's lines (a piece left hanging, a missed fork, a missed mate…), each with a plain-English sentence. No language model decides them.
+_Avoid_: Explanation (that is the reworded sentence), comment
+
 ### Coaching modes
 
 **Game Review**:

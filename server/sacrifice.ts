@@ -1,7 +1,7 @@
 import { Chess, type Square } from "chess.js";
 
 /** Piece values in pawns. */
-const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+export const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
 /**
  * Material (in pawns) the mover gives up with move `uci` from `fen`: what the opponent can then win on
@@ -57,7 +57,7 @@ function bestExchange(chess: Chess): number {
  * with its least valuable piece that can legally do so, and stopping when going on would lose. Never
  * below zero. (En passant aside: it rarely decides a sacrifice.)
  */
-function exchange(chess: Chess, sq: Square): number {
+export function exchange(chess: Chess, sq: Square): number {
   const attackers = chess
     .attackers(sq, chess.turn())
     .map((from) => ({ from, piece: chess.get(from)!.type }))
