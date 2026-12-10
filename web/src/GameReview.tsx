@@ -4,6 +4,7 @@ import { Chess, type Square } from "chess.js";
 import type { GameReview as Review, ReviewResult, ReviewedMove } from "../../server/review.ts";
 import type { LiveView } from "../../server/liveService.ts";
 import type { Score } from "../../server/engine.ts";
+import type { Explanation } from "../../server/explainer.ts";
 import { expectedPoints, flip, labelFor, ERROR_LABELS, LABELS, type Label } from "../../server/classify.ts";
 import { cachedView, useLive } from "./live.ts";
 import { EvalGraph } from "./EvalGraph.tsx";
@@ -387,6 +388,7 @@ export function ReviewView({ review, initialPly = 0, liveEnabled = true }: { rev
             />
           ) : (
             <MoveDetail
+              gameUrl={game.url}
               move={move}
               prevWhiteWin={ply > 0 ? moves[ply - 1]!.whiteWinAfter : review.startWhiteWin}
               result={game.result}
@@ -461,17 +463,20 @@ export function Legend() {
 }
 
 function MoveDetail({
+  gameUrl,
   move,
   prevWhiteWin,
   result,
   leftBook,
 }: {
+  gameUrl: string;
   move?: ReviewedMove;
   prevWhiteWin: number;
   result: string;
   /** Set on the move that left opening theory: the opening it left (null if never in a named one). */
   leftBook?: { name: string } | null;
 }) {
+  const explanation = useExplanation(gameUrl, move);
   if (!move) return <div className="move-detail hint">Final position: you {result === "draw" ? "drew" : result === "win" ? "won" : "lost"}. Go back with ◀, or play a move on the board.</div>;
   const who = move.byPlayer ? "Your" : "Opponent's";
   const mine = (w: number) => (move.colour === "white" ? w : 100 - w);
@@ -502,15 +507,46 @@ function MoveDetail({
           Best was <strong>{move.bestMove.san}</strong> <span className="hint">(blue arrow)</span>
         </p>
       )}
-      {move.reason && (
-        <ul className="reasons">
-          {move.reason.facts.map((f) => (
-            <li key={f.kind}>{f.text}</li>
-          ))}
-        </ul>
-      )}
+      {move.reason && <ReasonText reason={move.reason} explanation={explanation} />}
     </div>
   );
+}
+
+/** Why the Player's move was an error: the local model's wording once it has arrived, the rule-based sentences until then. */
+export function ReasonText({ reason, explanation }: { reason: NonNullable<ReviewedMove["reason"]>; explanation: Explanation | null }) {
+  if (explanation?.source === "model") return <p className="explanation">{explanation.text}</p>;
+  return (
+    <ul className="reasons">
+      {reason.facts.map((f) => (
+        <li key={f.kind}>{f.text}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** Explanations already fetched, by game URL and ply, so stepping back and forth doesn't ask again. */
+const explanations = new Map<string, Explanation>();
+
+/** Asks the server to word the Reason for the Player's error at `ply`, when there is one. */
+function useExplanation(gameUrl: string, move: ReviewedMove | undefined): Explanation | null {
+  const key = move?.reason ? `${gameUrl}#${move.ply}` : null;
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    if (!key || explanations.has(key)) return;
+    let cancelled = false;
+    fetch(`/api/explanation?url=${encodeURIComponent(gameUrl)}&ply=${move!.ply}`)
+      .then((res) => (res.ok ? (res.json() as Promise<Explanation>) : null))
+      .then((e) => {
+        if (!e) return;
+        explanations.set(key, e);
+        if (!cancelled) rerender((n) => n + 1);
+      })
+      .catch(() => {}); // the rule-based sentences stay up
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+  return key ? (explanations.get(key) ?? null) : null;
 }
 
 /** The line being explored, with a label for the latest move once the engine has judged both sides of it. */

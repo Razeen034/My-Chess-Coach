@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
-import { ReviewView, formatScore, nextError, previousError, whiteWin } from "./GameReview.tsx";
+import { ReasonText, ReviewView, formatScore, nextError, previousError, whiteWin } from "./GameReview.tsx";
 import type { GameReview } from "../../server/review.ts";
 
 const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -80,6 +80,20 @@ describe("ReviewView (smoke)", () => {
     expect(html).toMatch(/Your win chance: <strong>53%<\/strong> → <strong>41%<\/strong>/);
     expect(html).toContain("Engine&#x27;s top 3 for White");
     expect(html).toContain("Left opening theory here (after King&#x27;s Pawn Game).");
+  });
+});
+
+describe("ReasonText", () => {
+  const reason = review.moves[2]!.reason!;
+  it("lists the rule-based sentences until the model's wording arrives", () => {
+    const html = renderToString(<ReasonText reason={reason} explanation={null} />);
+    expect(html).toBe('<ul class="reasons"><li>No material is lost straight away, but your position gets worse.</li></ul>');
+    expect(renderToString(<ReasonText reason={reason} explanation={{ source: "rules", text: "x" }} />)).toBe(html);
+  });
+
+  it("shows the model's wording in place of the list", () => {
+    const html = renderToString(<ReasonText reason={reason} explanation={{ source: "model", text: "Qh5 comes out too early." }} />);
+    expect(html).toBe('<p class="explanation">Qh5 comes out too early.</p>');
   });
 });
 

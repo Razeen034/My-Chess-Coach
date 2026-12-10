@@ -1,9 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { testHarness } from "./fixtures/testApp.ts";
 
-// Each scenario replaces December's one game (3001) with a scripted game in which the Player is White.
-// The scripted engine scores positions by material unless a test says otherwise.
-const URL_3001 = "https://www.chess.com/game/live/3001";
+// Each scenario plays a scripted game in which the Player is White. The scripted engine scores positions
+// by material unless a test says otherwise.
 
 let h: Awaited<ReturnType<typeof testHarness>>;
 beforeEach(async () => {
@@ -13,15 +12,10 @@ beforeEach(async () => {
 });
 afterEach(() => h.cleanup());
 
-/** Plays `moves` (SAN) as game 3001 with the Player as White, analyses it and returns its reviewed moves. */
+/** Plays `moves` (SAN) as a game with the Player as White and returns its reviewed moves. */
 async function reviewGame(moves: string[]) {
-  const dec = h.chessCom.monthUrl("2026-12");
-  const [base] = h.chessCom.games(dec) as Record<string, any>[];
-  const pgn = moves.map((m, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${m}` : m)).join(" ") + " *";
-  h.chessCom.setMonth(dec, [{ ...base, pgn, white: base!.black, black: base!.white }]);
-  await h.app.inject({ method: "POST", url: "/api/sync" });
-  await h.analysisIdle();
-  const body = (await h.app.inject({ method: "GET", url: `/api/review?url=${encodeURIComponent(URL_3001)}` })).json();
+  const url = await h.playAsWhite(moves);
+  const body = (await h.app.inject({ method: "GET", url: `/api/review?url=${encodeURIComponent(url)}` })).json();
   expect(body.ready).toBe(true);
   return body.review.moves as Array<{ san: string; label: string; byPlayer: boolean; reason: Reason | null }>;
 }

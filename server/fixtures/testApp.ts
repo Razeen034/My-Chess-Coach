@@ -8,6 +8,7 @@ import type { ToolChecks } from "../tools.ts";
 import { fakeChessCom } from "./fakeChessCom.ts";
 import { fakeEngines } from "./fakeEngine.ts";
 import { buildBook, openingBook, type OpeningBook } from "../openings.ts";
+import type { WordingModel } from "../explainer.ts";
 
 export const VALID_SETTINGS: Settings = {
   chessComUsername: "Test_Pawn",
@@ -45,6 +46,7 @@ export async function testHarness() {
     },
   };
 
+  const wording = standInModel();
   let now = Date.UTC(2026, 11, 9);
   let book: OpeningBook = openingBook();
   const build = () =>
@@ -57,6 +59,8 @@ export async function testHarness() {
       liveSearchers: () => engines.live(),
       now: () => now,
       openings: () => book,
+      wording: wording.model,
+      wordingTimeoutMs: 100,
     });
   let app = build();
 
@@ -83,6 +87,21 @@ export async function testHarness() {
     chessCom,
     engines,
     toolCalls,
+    wording,
+    /**
+     * Replaces December's one game (3001) with `moves` (SAN), the Player as White, and analyses it.
+     * The game's URL is returned.
+     */
+    async playAsWhite(moves: string[]) {
+      const dec = chessCom.monthUrl("2026-12");
+      const [base] = chessCom.games(dec) as Record<string, unknown>[];
+      const pgn = moves.map((m, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${m}` : m)).join(" ") + " *";
+      chessCom.setMonth(dec, [{ ...base, pgn, white: base!.black, black: base!.white }]);
+      await app.inject({ method: "POST", url: "/api/sync" });
+      await app.ready();
+      await app.analysis.idle();
+      return base!.url as string;
+    },
     /** Waits until background analysis has nothing running. */
     async analysisIdle() {
       await app.ready();
@@ -97,5 +116,31 @@ export async function testHarness() {
       db.close();
       await rm(dir, { recursive: true, force: true });
     },
+  };
+}
+
+/**
+ * A stand-in for the local language model: it echoes the prompt it was given, so tests can see exactly
+ * what was sent. It can be made to fail, to hang, or to answer with fixed text.
+ */
+function standInModel() {
+  const calls: { prompt: string; model: string; url: string }[] = [];
+  let mode: { kind: "echo" } | { kind: "fail"; message: string } | { kind: "hang" } | { kind: "say"; text: string } = { kind: "echo" };
+  const model: WordingModel = async ({ prompt, model, url, signal }) => {
+    calls.push({ prompt, model, url });
+    if (mode.kind === "fail") throw new Error(mode.message);
+    if (mode.kind === "say") return mode.text;
+    if (mode.kind === "hang") {
+      return new Promise<string>((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
+    }
+    return `WORDED: ${prompt}`;
+  };
+  return {
+    model,
+    calls,
+    echo: () => void (mode = { kind: "echo" }),
+    fail: (message = "connection refused") => void (mode = { kind: "fail", message }),
+    hang: () => void (mode = { kind: "hang" }),
+    say: (text: string) => void (mode = { kind: "say", text }),
   };
 }

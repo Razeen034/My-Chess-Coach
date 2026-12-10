@@ -59,6 +59,10 @@ A move that fails to take advantage of the opponent's **Inaccuracy**, **Mistake*
 Why one of the **Player**'s **Inaccuracies**, **Mistakes**, **Blunders** or **Misses** went wrong, as facts found by built-in rules from the engine's lines (a piece left hanging, a missed fork, a missed mate…), each with a plain-English sentence. No language model decides them.
 _Avoid_: Explanation (that is the reworded sentence), comment
 
+**Explanation**:
+A **Reason** reworded into a natural coaching sentence by the local language model, which is given only the **Reason**'s facts and the **Best Move**. When the model isn't running, the **Reason**'s own sentences are shown instead.
+_Avoid_: Analysis, commentary
+
 ### Coaching modes
 
 **Game Review**:
