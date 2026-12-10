@@ -1,7 +1,9 @@
 import { Cpu, LayoutList, Settings as SettingsIcon, type LucideIcon } from "lucide-react";
 import type { AnalysisStatus } from "../../server/analysis.ts";
 import type { ToolStatus } from "../../server/tools.ts";
-import { formatDuration } from "./Analysis.tsx";
+import { analysisSummary } from "./analysisText.ts";
+
+export { analysisSummary };
 import { Logo } from "./Logo.tsx";
 import type { Route } from "./route.ts";
 
@@ -54,23 +56,6 @@ export function Sidebar({ screen, analysis, tools }: { screen: Route["screen"]; 
       </nav>
     </div>
   );
-}
-
-/** What background analysis is doing, in a few words, and how far along it is (0–1). */
-export function analysisSummary(s: AnalysisStatus | null): { text: string; fraction: number } {
-  if (!s) return { text: "Checking analysis…", fraction: 0 };
-  const scoped = s.inScope ? s.analysedInScope / s.inScope : 1;
-  if (s.error) return { text: "Analysis stopped", fraction: scoped };
-  if (s.paused) return { text: `Paused · ${s.analysedInScope}/${s.inScope} analysed`, fraction: scoped };
-  if (s.running && s.total > 0) {
-    const fraction = s.done / s.total;
-    if (s.heldForReview) return { text: "On hold while you review", fraction };
-    const left = s.secondsLeft === null ? "" : ` · ${formatDuration(s.secondsLeft)} left`;
-    return { text: `Analysing ${s.done}/${s.total}${left}`, fraction };
-  }
-  if (s.inScope === 0) return { text: "No games to analyse", fraction: 1 };
-  if (s.analysedInScope === s.inScope) return { text: `All ${s.inScope} games analysed`, fraction: 1 };
-  return { text: `${s.analysedInScope}/${s.inScope} games analysed`, fraction: scoped };
 }
 
 function ProgressRing({ fraction }: { fraction: number }) {
