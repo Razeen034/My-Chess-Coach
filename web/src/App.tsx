@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { FieldErrors, Settings } from "../../server/settings.ts";
 import type { ToolStatus } from "../../server/tools.ts";
 import { Games } from "./Games.tsx";
+import { Logo } from "./Logo.tsx";
 import { GameReview } from "./GameReview.tsx";
 
 type Status = { stockfish: ToolStatus; ollama: ToolStatus };
@@ -112,7 +113,10 @@ export function App() {
     <>
     {reviewUrl && <GameReview url={reviewUrl} onBack={() => setReviewUrl(null)} />}
     <main className="page" hidden={reviewUrl !== null}>
-      <h1>My Chess Coach</h1>
+      <h1 className="brand">
+        <Logo />
+        My Chess Coach
+      </h1>
 
       <Games username={savedUsername} version={savedVersion} onReview={openReview} />
 
