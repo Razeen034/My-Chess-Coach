@@ -1,154 +1,57 @@
 # Handoff: My Chess Coach
 
-_Next session: ask the user which ticket is next. The options are #8 (rule-based reasons) and #10 (summary, accuracy, evaluation graph and calibration)._
+Written 2026-12-10 11:56 EST. Every claim below was true then but may have moved on. Check branches, PRs and issues (`git status`, `gh pr list`, `gh issue list`) before acting on any of it.
 
-Written 2026-12-09 19:53 EST. Every claim below was true then but may have moved on. Check branches, PRs and issues (`git status`, `gh pr list`, `gh issue list`) before acting on any of it.
+_Next session: ask whether to close spec #1, and whether the user has Chess.com's per-move labels for the comparison game (below). Then ask what comes next; the Game Review spec is finished._
 
 ## Where things stand
 
 - **Repo:** `/Users/razeen/Desktop/My-Chess-Coach`, public at https://github.com/Razeen034/My-Chess-Coach. The tracker is GitHub Issues (see `CLAUDE.md`, `docs/agents/`).
-- **Local checkout:** still on `issue-7-miss-great-brilliant`, which is merged. Switch to `master` and pull first. No open PRs.
+- **Local checkout:** `master` at `1e988ff`, clean apart from this file. No open PRs. Merged local branches (`issue-7`…`issue-22`) can be deleted if the user wants.
 - **Done on `master`:**
-  - #2 skeleton/Settings
-  - #3 import
-  - PR #13: paging, date filter, rating graph
-  - #4 background analysis
-  - #5 Game Review (PR #16)
-  - #6 Book moves (PR #17)
-  - #7 Miss, Great, Brilliant, and Book as a label (PR #18)
-- **Open:** #8 rule-based reasons, #9 Ollama wording, #10 summary/accuracy/eval graph, plus spec #1.
-- **The user's app may be running** (`npm run dev`, `tsx watch`, 127.0.0.1:3001 and Vite on 5173, real data in `data/coach.sqlite`).
-  - It reloads on edits; never start a second analysing server alongside it.
-  - Check it through `curl localhost:3001/api/...`.
+  - #2 Settings, #3 import, PR #13 (paging, date filter, rating graph)
+  - #4 background analysis, #5 Game Review, #6 Book moves, #7 Miss/Great/Brilliant/Book labels
+  - #10 accuracy, label counts and evaluation graph (PR #19)
+  - #8 rule-based Reasons (PR #20)
+  - #9 Explanations worded by Ollama (PR #21)
+  - #22 time-estimate bug (PR #23)
+- **Open:** only spec #1. All 9 of its sub-issues are closed.
+- **The user's app** (`npm run dev`: API on 127.0.0.1:3001, Vite on 5173, real data in `data/coach.sqlite`) was running at 11:56. It reloads on edits; never start a second analysing server alongside it. Check it through `curl localhost:3001/api/...`. A safe way to run review code without it is a script over a `sqlite3 .backup` copy of the DB in the scratchpad, with a stub `analysis` that reads `position_evals`.
+- **Analysis:** all 512 games in the queue are done; scope is the last 30 days (166 games, all analysed). The pace for estimates is unmeasured since #22 (starting guess 0.25 s/position), so "all games" reads ~15 h until a real run of ≥ 30 searched positions.
+- **Ollama:** not installed on this Mac and no model set in Settings, so Game Review shows the rule-based sentences. Nothing in #9 has run against a real model. To try it: install Ollama, `ollama pull qwen3:14b`, set the model in Settings.
 
-## What #5–#7 built beyond their tickets
+## Findings not recorded elsewhere
 
-All of this was user-requested. PRs #16, #17 and #18 have the details; this lists what to keep in mind.
+**Accuracy vs Chess.com, re-measured on all 357 analysed games with Chess.com accuracy (714 numbers):** average miss 11.0 points, bias +1.4, correlation 0.67, 35 % within 5.
+- By Chess.com's score: below 40, ours is 21 points higher (n 95, correlation −0.09); 40–60 and 60–75 within ~3 on average; 75+ bias −0.2.
+- Tuning was tried (curve steepness, harmonic weight, plain win % vs rating-scaled Expected Points, skipping Book moves), fitted on even games and checked on odd ones. Best: Expected Points with a steeper curve, test miss 11.1 → 10.5. Not worth it.
+- Chess.com's very low scores (2–10) come with few errors by our engine (e.g. 9.4 with 1 Blunder in 31 moves), so it is an engine difference, not a formula one. **Recommendation given to the user: leave the formula as it is.** They haven't objected.
 
-**Game Review board**
-- It shows a **decision point**: `ply` moves played. The detail panel shows the move played next (so move 1 is at position 0).
-- **Two arrows:** the move played, in its label's colour, and the engine's best move in blue.
-- **"Next error"** stops before each of the Player's Inaccuracies, Mistakes, Misses and Blunders.
-- **The summary** is a table of both players' counts, in Chess.com's order.
+**Reasons (#8) on 40 real games:** 217 Player errors; 140 get a named fact, 77 only the `positionWorse` fallback. Known rough edges are in PR #20's body.
 
-**Labels**
-- **All ten of Chess.com's labels.** Book replaces the quality label everywhere, as on Chess.com: move list, detail panel, arrow and summary. Book moves are never errors.
-- **Where the rules live:** `server/classify.ts` (`finalLabel`, `SPECIAL_LABEL_RULES`), `server/sacrifice.ts` and `server/review.ts`.
-- **Symbols:** Excellent is 👍 and Great is "!", as on Chess.com.
-- **Colours:** in `web/src/colors.ts`, validated with the `dataviz` validator in light and dark.
-  - Brilliant teal `#15b6a9`, Great lavender `#a48af2`, Miss plum `#9d538a`, Book arrow near-black `#2f2e2b`.
-  - Good moves share one green; errors step from yellow to orange to dark red; the engine is blue.
-- **Old colour weakness, not fixed:** Mistake's orange vs the good-move green is ΔE 2.9 for red-blind viewers, and arrows have no symbol to tell them apart. Worth raising with the user.
+**Comparison game** (the Player's 14-move Caro-Kann loss as White on 2026-12-09; find it in `imported_games`): our accuracy 35.4 / 31.9 vs Chess.com 44.4 / 43.9. Our current labels were shown to the user, and they have shifted since #7 (e.g. 2.Qh5 Inaccuracy, 13.Ng5 Miss), so the old "26 of 28 match" is out of date. The user was asked to paste Chess.com's per-move labels; if they do, diff them before tuning and don't overfit to one game. Earlier details: `git show 8488152:docs/handoff.md`.
 
-**Displays**
-- **Evaluation bar and win %:** plain engine win % with no rating (Lichess curve), as the user chose.
-- **Labels:** use rating-scaled Expected Points.
+## Decisions still in force
 
-**Game Review engine** (`server/live.ts`, `server/liveService.ts`, `GET /api/live?fen` over SSE)
-- One Stockfish with MultiPV 3, `reviewThreads` (10) for up to `reviewSeconds` (10). Results stream as the search deepens.
-- Finished results are saved in `position_evals`. It pauses background analysis for 60 s.
-
-**Book data:** `server/data/openings/` (Lichess CC0). Once a game leaves theory, it never counts as Book again.
-
-## Decisions made during #7
-
-- **No extra engine work for Great, and no re-queueing of analysed games.** The user said to "keep everything same".
-  - So "only good move" Greats fire only where a second line is already stored: deep checks around errors, and positions opened in Game Review.
-  - Opening a position can therefore turn a Best into a Great. The user knows this.
-- **The rules were tuned against Chess.com's review of one real game.** They differ from #7's ticket text (PR #18 explains):
-  - Miss is any error right after the opponent's Mistake or Blunder.
-  - Great is never a plain recapture.
-- **Brilliant:** piece sacrifices only, at least 2 pawns net.
-- **Comparison game:** the user wants it to match Chess.com exactly for both players.
-  - **Which game:** the Player's 14-move loss as White on 2026-12-09, Caro-Kann. Find it in `imported_games`.
-  - **Current state:** 26 of 28 moves match.
-  - **Remaining gap 1:** one of the Player's moves 4.e5, 5.d4 or 9.Nf3 is an Inaccuracy on Chess.com. All three are our engine's top move, or within 0.01, even at depth 26, so it's an engine difference.
-  - **Remaining gap 2:** the opponent's 10...f6 loses 0.088 (Chess.com probably says Mistake). Steepening the curve to cross 0.10 would break a matching Good.
-  - **What would close them:** the user was asked to paste Chess.com's per-move labels. If they do, diff them before tuning, and don't overfit to one game.
-- **Measured:** about 1 Miss and 0.5 Great per game for the Player across 164 games. Brilliant appears once in total, possibly too strict.
-- **Measured:** a MultiPV 2 search costs 2.6× a single line at depth 16 (520 vs 200 ms per position). The Player plays the engine's top move 36.5% of the time.
-
-## Next: #8 or #10
-
-Ask the user which comes first.
-- **#10** covers accuracy for both players. Chess.com showed White 44.4 and Black 43.9 on the comparison game, and the user asked to see accuracy.
-- **#10 also covers calibration.** Compare our numbers with Chess.com's `accuracies` (present on 355 games), tune `EXPECTED_POINTS_MODEL` and `SPECIAL_LABEL_RULES`, and revisit the two remaining mismatches above.
-- **#8** (rule-based reasons) is blocked only by #7, which is now done.
+- See `git show 8488152:docs/handoff.md` for the #5–#7 decisions (no extra engine work for Great, no re-queueing, Book replaces the label everywhere, Brilliant = piece sacrifices ≥ 2 pawns, evaluation bar on plain win %, labels on rating-scaled Expected Points).
+- Accuracy uses plain engine win % (user's choice in #10, over the ticket's Expected Points wording).
+- The Explanation prompt holds the Reason's facts, the move played with its label, the Best Move and the Player's rating, never the position. This goes beyond #9's "only the facts" on purpose; `GLOSSARY.md` says so.
+- Wording that names a move or square absent from the prompt is discarded (user story 39). Fallbacks are never cached, server or browser.
 
 ## Conventions
 
-- **Workflow per ticket:**
-  1. Branch `issue-<N>-<slug>`.
-  2. Write tests first, through the API, with the scripted engine. `server/fixtures/fakeEngine.ts` has `scoreAfter`, `bestMoveAfter` and `runnerUpAfter`. The test harness's `withoutBook()` lets the fixture line (all theory) get quality labels.
-  3. Run tests, typecheck and a real smoke run on the user's running app.
-  4. Ask before committing.
-  5. Open a PR with `Closes #N`, using the `pr` skill.
-- **Handoffs:** this file is overwritten by every `/handoff`. Git history keeps the old versions.
-- **No Prettier in this project.** Don't run `npx prettier`; it reformats files to its own defaults.
-- **Verify what's committed:** `.gitignore`'s `/data/` is anchored to the root. After adding data files, test a clean `git archive HEAD`.
-- **Settings:** `engineDepth` 16, `deepDepth` 20, `engineWorkers` 8, `reviewThreads` 10, `reviewSeconds` 10.
-- **DB migrations** are numbered in `server/db.ts`; the user's DB has run 1–3. Never edit an applied migration. #7 added none.
-- **Stacked PRs:** check a dependent PR's base before the user merges.
-- **The user's preferences:**
-  - Strongest analysis even if slower, and control over how much is analysed.
-  - Live progress.
-  - Plain-language explanations, recommendations they can answer yes or no.
-  - Consistency with Chess.com's categorisation.
-- **Privacy:** the repo is public.
-  - The username and email live only in the git-ignored `settings.local.json`.
-  - Keep usernames, opponents and game URLs out of commits, PRs and issues.
-  - No Chrome is installed, so ask the user to check visuals.
-
-## Product decisions not captured elsewhere
-
-These come from the design grilling on 2026-12-09. `GLOSSARY.md`, ADRs 0001–0003 and issue #1 hold the rest.
-
-**Player and scope**
-- The user is the only Player: about 600 Chess.com rapid, goal 1000. Personal and local-only, on a 32 GB Apple M6.
-- Desktop or mobile app later.
-- **Build order:** Game Review → Training (Puzzles + Lessons) → Book Openings / Repertoire → Sparring.
-- **Rapid only for now** (`time_class == "rapid"`, standard chess, any time control). Blitz and bullet come later.
-- All rapid history is imported (5,261 games). Analysis covers the Player's chosen scope only; see issue #4.
-
-**Move labels**
-- Use Chess.com's 10 labels exactly, with no invented ones.
-- The Expected Points formula and the Great/Brilliant/Miss rules are unpublished, so they're approximated. The user accepted small differences, but wants exact matches where evidence allows.
-- Show Chess.com's `accuracies` (present on 355 of the user's games) next to ours, as the calibration check.
-
-**Weighting:** games played near the Player's current rating count most when judging Weaknesses and openings.
-
-**Training**
-- Every Blunder, Mistake and Miss becomes a Puzzle. Inaccuracies are shown but not drilled.
-- Puzzles come from both colours and use spaced repetition.
-- Weaknesses come from a fixed starter list of about 6–10, detectable by rules. **The list's contents are not yet decided.**
-
-**Openings**
-- The Repertoire is learned from both sides, about 8 moves deep.
-- An opening needs at least 20 games before it's judged. A slot stays fixed for 20 more games.
-- In Game Review, an opening error shows the Best Move and the Repertoire move. Leaving the Repertoire line gets a note, not a label.
-
-**Sparring:** Stockfish set about 100–200 points above the Player, reviewed after the game.
-
-**Pages to build later**
-- **Today:** sync, latest game review, Puzzles due, top Weakness Lesson.
-- **Progress:** errors per game by month, Weakness counts over time. The rating graph already exists (PR #13).
-
-**Chess.com etiquette:** one request at a time, with the contact email in the User-Agent, read from git-ignored settings.
-
-## Facts verified by research (2026-12-09)
-
-- **Claude Pro can't legitimately power a custom app.** Anthropic directs apps to paid API keys. Hence ADR 0002: no Claude; Stockfish plus rules plus local Ollama instead.
-- **Chess.com PubAPI:**
-  - `api.chess.com/pub/player/{user}/games/archives` lists the months. `.../games/{YYYY}/{MM}` returns the games.
-  - Serial requests are unlimited; parallel requests can get 429. ETag gives a 304 when a month is unchanged.
-- **Lichess `chess-openings` dataset** (names + lines) is CC0. It's the source for Book moves and opening names (#6).
-- **Lichess Opening Explorer** requires an OAuth token. It was rejected anyway (ADR 0003).
+- **Per ticket:** branch `issue-<N>-<slug>`; tests first through the API with the scripted engine (`server/fixtures/fakeEngine.ts`: `scoreAfter`, `bestMoveAfter(moves, uci, line?)`, `runnerUpAfter`) and the harness (`server/fixtures/testApp.ts`: `withoutBook()`, `playAsWhite(moves)`, stand-in wording model `h.wording`); run tests, typecheck, build and a smoke run; PR with `Closes #N` via the `pr` skill. This session the user approved committing as part of `/implement` and approved each push/PR.
+- **Handoffs:** `/handoff` overwrites this one file.
+- **No Prettier.** Don't run `npx prettier`.
+- **DB migrations** in `server/db.ts`; the user's DB is at 4 after #9 (`explanations` table) once the app has started on it.
+- **Privacy:** the repo is public. Keep usernames, email, opponents and game URLs out of commits, PRs and issues.
+- **Colours** in `web/src/colors.ts`; validate any new one with the `dataviz` validator. Known weakness: Mistake orange vs good-move green is ΔE 2.9 for red-blind viewers.
+- **The user prefers** plain language, yes/no recommendations, strongest analysis, live progress, and matching Chess.com where evidence allows.
 
 ## Suggested skills
 
-- `tdd`: for the next ticket, test-first through the API seam.
-- `pr`: for the PR body.
-- `dataviz`: for #10's evaluation graph and accuracy display, and for any new colours.
-- `domain-modeling`: if accuracy or reason terms need to go into `GLOSSARY.md`.
-- `grilling`: if a calibration choice or a rule needs the user's decision.
-- `codebase-design`: if the label rules outgrow `classify.ts`/`review.ts`.
+- `grilling`: if the user wants to revisit calibration or plan the next feature (Training, Book Openings, Sparring in spec #1's intro).
+- `tdd`: for any follow-up fix or new ticket.
+- `pr`: for every PR body.
+- `code-review`: after each ticket, as done this session.
+- `diagnosing-bugs`: if Ollama wording misbehaves once the user installs it.
