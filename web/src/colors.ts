@@ -1,5 +1,6 @@
 import type { Label } from "../../server/classify.ts";
 import { LABELS } from "../../server/classify.ts";
+import { contrastRatio } from "./contrast.ts";
 
 /**
  * One colour per meaning, used by arrows, badges, the move list, the legend and the evaluation graph.
@@ -18,6 +19,9 @@ import { LABELS } from "../../server/classify.ts";
  * Inaccuracy's yellow is lighter than a chart colour would be; it always carries its "?!" symbol and dark text.
  * On the board, arrows get a dark halo (see `.board` in styles.css): no square colour keeps every arrow
  * readable on its own (the best reached ΔE 14.7 against the green squares).
+ * Against the page itself, some label colours are below 3:1 (Inaccuracy's yellow on white; Blunder, Miss and
+ * the engine blue on the dark surface). They are never shown alone: every badge, tag dot and graph marker
+ * sits beside its label's symbol or name, which is the validator's required relief.
  */
 export const ENGINE_COLOR = "#2563c9";
 export const GOOD_MOVE_COLOR = "#2d8152";
@@ -41,7 +45,7 @@ const INK = "#1d1c1a";
 
 /** The CSS custom properties this file supplies to the stylesheet, by name. */
 export function colorTokens(): Record<string, string> {
-  const tokens: Record<string, string> = { "--engine": ENGINE_COLOR };
+  const tokens: Record<string, string> = { "--engine": ENGINE_COLOR, "--white": WHITE, "--ink": INK };
   for (const label of LABELS) {
     const key = label.toLowerCase();
     tokens[`--label-${key}`] = LABEL_COLOR[label];
@@ -50,27 +54,25 @@ export function colorTokens(): Record<string, string> {
   return tokens;
 }
 
-/** Puts `colorTokens()` on the page, so the stylesheet can use them. */
-export function applyColorTokens(root: HTMLElement = document.documentElement) {
-  for (const [name, value] of Object.entries(colorTokens())) root.style.setProperty(name, value);
+/** `colorTokens()` as a stylesheet rule. */
+export function colorTokenCss(): string {
+  return `:root {\n${Object.entries(colorTokens())
+    .map(([name, value]) => `  ${name}: ${value};`)
+    .join("\n")}\n}`;
+}
+
+/**
+ * Puts `colorTokens()` on the page as a stylesheet placed before styles.css, so styles.css can still
+ * override any of them (for example in a dark-mode rule).
+ */
+export function applyColorTokens() {
+  const style = document.createElement("style");
+  style.dataset.source = "colors.ts";
+  style.textContent = colorTokenCss();
+  document.head.prepend(style);
 }
 
 /** The text colour (white or near-black ink) that reads best on `background`. */
 export function textOn(background: string): string {
   return contrastRatio(WHITE, background) >= contrastRatio(INK, background) ? WHITE : INK;
-}
-
-/** WCAG contrast ratio between two hex colours, 1–21. */
-export function contrastRatio(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-  return (hi + 0.05) / (lo + 0.05);
-}
-
-function luminance(hex: string): number {
-  const n = parseInt(hex.slice(1), 16);
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
-    const s = c / 255;
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }

@@ -72,6 +72,15 @@ describe("ReviewView (smoke)", () => {
     expect(html).toContain("King&#x27;s Pawn Game");
   });
 
+  it("draws the arrows in react-chessboard's arrow layer, which styles.css gives a halo", () => {
+    // styles.css finds the arrow layer as the board's only svg with a z-index; this fails if an upgrade moves it.
+    const ply = nextError(review.playerErrors, 0)!;
+    const html = renderToString(<ReviewView review={review} initialPly={ply} liveEnabled={false} />);
+    const layers = [...html.matchAll(/<svg[^>]*style="([^"]*)"/g)].filter((m) => m[1]!.includes("z-index"));
+    expect(layers).toHaveLength(1);
+    expect(layers[0]![0]).toMatch(/pointer-events:none/);
+  });
+
   it("at the Player's error, shows its label, Expected Points, the Best Move and the reason", () => {
     const ply = nextError(review.playerErrors, 0)!;
     const html = renderToString(<ReviewView review={review} initialPly={ply} liveEnabled={false} />).replaceAll("<!-- -->", "");

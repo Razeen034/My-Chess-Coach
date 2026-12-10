@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { LABELS } from "../../server/classify.ts";
-import { LABEL_COLOR, colorTokens, contrastRatio, textOn } from "./colors.ts";
+import { LABEL_COLOR, colorTokenCss, colorTokens, textOn } from "./colors.ts";
+import { contrastRatio } from "./contrast.ts";
 
 describe("colour tokens from colors.ts", () => {
   it("gives every label, and the engine, a CSS custom property with its colour", () => {
@@ -15,6 +16,11 @@ describe("colour tokens from colors.ts", () => {
       const key = label.toLowerCase();
       expect(contrastRatio(tokens[`--on-label-${key}`]!, LABEL_COLOR[label])).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it("writes the tokens as one :root rule for the page", () => {
+    expect(colorTokenCss()).toMatch(/^:root \{\n/);
+    expect(colorTokenCss()).toContain(`  --label-mistake: ${LABEL_COLOR.Mistake};`);
   });
 
   it("picks dark text on light colours and white text on dark ones", () => {
