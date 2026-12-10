@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import { Chessboard } from "react-chessboard";
+import { Chessboard, defaultArrowOptions } from "react-chessboard";
 import { Chess, type Square } from "chess.js";
 import type { GameReview as Review, ReviewResult, ReviewedMove } from "../../server/review.ts";
 import type { LiveView } from "../../server/liveService.ts";
@@ -8,7 +8,10 @@ import type { Explanation } from "../../server/explainer.ts";
 import { expectedPoints, flip, labelFor, ERROR_LABELS, LABELS, type Label } from "../../server/classify.ts";
 import { cachedView, useLive } from "./live.ts";
 import { EvalGraph } from "./EvalGraph.tsx";
-import { ENGINE_COLOR, GOOD_MOVE_COLOR, LABEL_COLOR, withAlpha } from "./colors.ts";
+import { ENGINE_COLOR, GOOD_MOVE_COLOR, LABEL_COLOR } from "./colors.ts";
+
+/** Arrows in their full label colours, a little see-through so the piece underneath shows. */
+const ARROW_OPTIONS = { ...defaultArrowOptions, opacity: 0.85 };
 
 /** Chess.com-style marks shown beside each label. */
 export const LABEL_SYMBOL: Record<Label, string> = {
@@ -220,21 +223,21 @@ export function ReviewView({ review, initialPly = 0, liveEnabled = true }: { rev
   // and the engine's best move (blue).
   const squareStyles: Record<string, React.CSSProperties> = {};
   if (lastPlayed) {
-    squareStyles[lastPlayed.uci.slice(0, 2)] = { background: "rgba(155,155,120,0.35)" };
-    squareStyles[lastPlayed.uci.slice(2, 4)] = { background: "rgba(155,155,120,0.5)" };
+    squareStyles[lastPlayed.uci.slice(0, 2)] = { background: "var(--board-last-from)" };
+    squareStyles[lastPlayed.uci.slice(2, 4)] = { background: "var(--board-last-to)" };
   }
   if (selected) {
-    squareStyles[selected] = { background: "rgba(255,215,0,0.5)" };
+    squareStyles[selected] = { background: "var(--board-selected)" };
     for (const t of legalTargets(boardFen, selected)) {
-      squareStyles[t] = { ...squareStyles[t], backgroundImage: "radial-gradient(circle, rgba(0,0,0,0.25) 22%, transparent 24%)" };
+      squareStyles[t] = { ...squareStyles[t], backgroundImage: "radial-gradient(circle, var(--board-target-dot) 22%, transparent 24%)" };
     }
   }
   const arrows: { startSquare: string; endSquare: string; color: string }[] = [];
   const engineBest = boardView?.lines[0]?.move ?? move?.bestMove?.uci;
   if (engineBest && engineBest !== move?.uci) {
-    arrows.push({ startSquare: engineBest.slice(0, 2), endSquare: engineBest.slice(2, 4), color: withAlpha(ENGINE_COLOR, 0.85) });
+    arrows.push({ startSquare: engineBest.slice(0, 2), endSquare: engineBest.slice(2, 4), color: ENGINE_COLOR });
   }
-  if (move) arrows.push({ startSquare: move.uci.slice(0, 2), endSquare: move.uci.slice(2, 4), color: withAlpha(LABEL_COLOR[move.label], 0.9) });
+  if (move) arrows.push({ startSquare: move.uci.slice(0, 2), endSquare: move.uci.slice(2, 4), color: LABEL_COLOR[move.label] });
 
   const next = nextError(playerErrors, ply);
   const prev = previousError(playerErrors, ply);
@@ -324,7 +327,12 @@ export function ReviewView({ review, initialPly = 0, liveEnabled = true }: { rev
                   position: boardFen,
                   boardOrientation: game.colour,
                   arrows,
+                  arrowOptions: ARROW_OPTIONS,
                   squareStyles,
+                  lightSquareStyle: { backgroundColor: "var(--board-light)" },
+                  darkSquareStyle: { backgroundColor: "var(--board-dark)" },
+                  lightSquareNotationStyle: { color: "var(--board-dark)" },
+                  darkSquareNotationStyle: { color: "var(--board-light)" },
                   allowDragging: true,
                   allowDrawingArrows: false,
                   animationDurationInMs: 150,
