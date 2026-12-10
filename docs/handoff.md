@@ -1,6 +1,6 @@
 # Handoff: My Chess Coach
 
-Written 2026-12-10 18:41 EST. Every claim below was true then but may have moved on. Check branches, PRs and issues (`git status`, `gh pr list`, `gh issue list`) before acting on any of it.
+Written 2026-12-10 16:51 EST. Every claim below was true then but may have moved on. Check branches, PRs and issues (`git status`, `gh pr list`, `gh issue list`) before acting on any of it.
 
 _Next session: there is no open issue. The look-and-feel spec (#24) is finished and closed. Ask the user what comes next: the comparison game's Chess.com labels (below), trying Ollama, or planning the next feature (Training, Book Openings or Sparring, each needing a spec first)._
 
