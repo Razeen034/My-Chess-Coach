@@ -75,6 +75,14 @@ describe("Game list", () => {
     expect(notAnalysed.summary).toBeNull();
   });
 
+  it("names the opening an analysed game reached, or none when it never was in the book", async () => {
+    await syncAndSettle();
+    const opening = async () => (await games()).find((g: { url: string }) => g.url === url("2004")).summary.opening;
+    expect(await opening()).toBeNull(); // the book is emptied for these tests
+    h.withBook();
+    expect(await opening()).toMatch(/^Italian Game/); // 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5
+  });
+
   it("includes the Player's Chess.com accuracy, from the Player's side", async () => {
     await syncAndSettle();
     await h.app.inject({ method: "POST", url: "/api/analysis/game", payload: { url: url("1001") } });

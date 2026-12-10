@@ -80,6 +80,10 @@ export async function testHarness() {
     withoutBook() {
       book = buildBook([]);
     },
+    /** Puts the real opening book back. */
+    withBook() {
+      book = openingBook();
+    },
     /** Moves the test clock forward. */
     advanceTime(ms: number) {
       now += ms;

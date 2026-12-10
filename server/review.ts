@@ -84,6 +84,8 @@ export type GameListSummary = {
   misses: number;
   accuracy: number | null;
   chessComAccuracy: number | null;
+  /** The deepest named opening the game reached while in Book; null if it never was. */
+  opening: string | null;
 };
 
 export type ReviewResult =
@@ -253,6 +255,7 @@ export function listSummary(review: GameReview): GameListSummary {
     misses: counts.player.Miss,
     accuracy: accuracy[side],
     chessComAccuracy: chessComAccuracy?.[side] ?? null,
+    opening: review.opening?.name ?? null,
   };
 }
 
