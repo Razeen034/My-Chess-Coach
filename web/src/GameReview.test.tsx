@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
-import { ReasonText, ReviewPlaceholder, ReviewView, formatScore, nextError, previousError, whiteWin } from "./GameReview.tsx";
+import { ReasonText, ReviewPlaceholder, ReviewView, formatScore, nextError, previousError, summaryShown, whiteWin } from "./GameReview.tsx";
 import type { GameReview } from "../../server/review.ts";
 
 const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -78,7 +78,7 @@ describe("ReviewView (smoke)", () => {
     expect(at('class="move-list"')).toBeGreaterThan(at('class="move-detail"'));
     expect(at('<details class="top-moves">')).toBeGreaterThan(at('class="move-list"'));
     expect(panel).toMatch(/<details class="top-moves"><summary>Engine&#x27;s top 3 for White/);
-    expect(html).toMatch(/<button[^>]*aria-label="Summary"/); // the Summary is a button away
+    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*>.*?Summary<\/button>/); // the Summary is a button away
   });
 
   it("steps through the game with icon buttons", () => {
@@ -96,6 +96,7 @@ describe("ReviewView (smoke)", () => {
 
   it("shows grey shapes in the layout while a review loads, announced to screen readers", () => {
     const html = renderToString(<ReviewPlaceholder />);
+    expect(html).toContain('class="review review-placeholder"'); // inside a .review, so it follows the same narrow-window rules
     expect(html).toContain('class="review-body placeholder-layout"');
     expect(html).toContain('<span class="visually-hidden" role="status">Loading the review…</span>');
   });
@@ -117,6 +118,20 @@ describe("ReviewView (smoke)", () => {
     expect(html).toMatch(/Your win chance: <strong>53%<\/strong> → <strong>41%<\/strong>/);
     expect(html).toContain("Engine&#x27;s top 3 for White");
     expect(html).toContain("Left opening theory here (after King&#x27;s Pawn Game).");
+  });
+});
+
+describe("when the Summary card shows", () => {
+  it("shows before move 1 unless the Player started the review, and wherever the Summary button opened it", () => {
+    expect(summaryShown("auto", 0, false)).toBe(true); // the start of the game
+    expect(summaryShown("auto", 5, false)).toBe(false); // any later move
+    expect(summaryShown("closed", 0, false)).toBe(false); // "Start review" pressed
+    expect(summaryShown("open", 5, false)).toBe(true); // the Summary button, at any move
+  });
+
+  it("never covers a line the Player is exploring", () => {
+    expect(summaryShown("open", 0, true)).toBe(false);
+    expect(summaryShown("auto", 0, true)).toBe(false);
   });
 });
 

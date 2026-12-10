@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Chessboard, defaultArrowOptions } from "react-chessboard";
-import { ChartColumn, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
+import { ChartColumn, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, type LucideIcon } from "lucide-react";
 import { Chess, type Square } from "chess.js";
 import type { GameReview as Review, ReviewResult, ReviewedMove } from "../../server/review.ts";
 import type { LiveView } from "../../server/liveService.ts";
@@ -148,8 +148,7 @@ export function ReviewView({
   onPlyChange?: (ply: number) => void;
 }) {
   const [ply, setPly] = useState(Math.min(initialPly, review.moves.length));
-  // The Summary card opens with a review that starts before move 1; stepping to any move closes it.
-  const [summaryOpen, setSummaryOpen] = useState(initialPly === 0);
+  const [summary, setSummary] = useState<SummaryState>("auto");
   // A new move in the address (typed, or a bookmark of this game) moves the board there too.
   useEffect(() => {
     setPly(Math.min(initialPly, review.moves.length));
@@ -163,6 +162,14 @@ export function ReviewView({
   const { game, moves, playerErrors } = review;
 
   const exploring = explored.length > 0;
+  const summaryOpen = summaryShown(summary, ply, exploring);
+  // Any move, however it was reached (keys, buttons, the board, the address), puts the card back to its
+  // usual rule: shown at the start of the game, hidden elsewhere.
+  const shownPly = useRef(ply);
+  useEffect(() => {
+    if (shownPly.current !== ply) setSummary("auto");
+    shownPly.current = ply;
+  }, [ply]);
   const gameFen = ply > 0 ? moves[ply - 1]!.fenAfter : review.startFen;
   const boardFen = exploring ? explored.at(-1)!.fenAfter : gameFen;
   // The board shows a decision point: `ply` moves played, and the move the game played next from here.
@@ -191,7 +198,6 @@ export function ReviewView({
     (p: number | null) => {
       if (p === null) return;
       leaveExplore();
-      setSummaryOpen(false);
       setPly(Math.max(0, Math.min(moves.length, p)));
     },
     [moves.length, leaveExplore],
@@ -280,13 +286,7 @@ export function ReviewView({
           <h2>
             You ({game.playerRating}) vs {game.opponent} ({game.opponentRating})
           </h2>
-          <button
-            type="button"
-            className="secondary with-icon"
-            aria-label="Summary"
-            aria-pressed={summaryOpen}
-            onClick={() => setSummaryOpen((o) => !o)}
-          >
+          <button type="button" className="secondary with-icon" aria-pressed={summaryOpen} onClick={() => setSummary(summaryOpen ? "closed" : "open")}>
             <ChartColumn aria-hidden="true" />
             Summary
           </button>
@@ -350,32 +350,16 @@ export function ReviewView({
             </div>
           </div>
           <div className="controls">
-            <button type="button" className="secondary icon-button" onClick={() => go(0)} disabled={!exploring && ply === 0} aria-label="Start" title="Start">
-              <ChevronsLeft aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="secondary icon-button"
+            <IconButton icon={ChevronsLeft} label="Start" onClick={() => go(0)} disabled={!exploring && ply === 0} />
+            <IconButton
+              icon={ChevronLeft}
+              label="Previous move"
+              hint="←"
               onClick={() => (exploring ? setExplored((xs) => xs.slice(0, -1)) : go(ply - 1))}
               disabled={!exploring && ply === 0}
-              aria-label="Previous move"
-              title="Previous move (←)"
-            >
-              <ChevronLeft aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="secondary icon-button"
-              onClick={() => go(ply + 1)}
-              disabled={exploring || ply === moves.length}
-              aria-label="Next move"
-              title="Next move (→)"
-            >
-              <ChevronRight aria-hidden="true" />
-            </button>
-            <button type="button" className="secondary icon-button" onClick={() => go(moves.length)} disabled={!exploring && ply === moves.length} aria-label="End" title="End">
-              <ChevronsRight aria-hidden="true" />
-            </button>
+            />
+            <IconButton icon={ChevronRight} label="Next move" hint="→" onClick={() => go(ply + 1)} disabled={exploring || ply === moves.length} />
+            <IconButton icon={ChevronsRight} label="End" onClick={() => go(moves.length)} disabled={!exploring && ply === moves.length} />
             <span className="spacer" />
             <button type="button" className="secondary" onClick={() => go(prev)} disabled={prev === null}>
               ← Previous error
@@ -384,17 +368,17 @@ export function ReviewView({
               Next error →
             </button>
           </div>
+          <p className="hint board-help">Drag a piece (or click a piece, then a square) to try your own move.</p>
           <details className="legend-fold">
             <summary>Colour key</summary>
             <Legend />
-            <p className="hint board-help">Drag a piece (or click a piece, then a square) to try your own move.</p>
           </details>
         </div>
 
         <div className="coach-panel">
-          <EvalGraph startWhiteWin={review.startWhiteWin} moves={moves} position={ply} orientation={game.colour} onSelect={go} height={64} />
-          {summaryOpen && !exploring ? (
-            <SummaryCard review={review} onStart={() => setSummaryOpen(false)} />
+          <EvalGraph startWhiteWin={review.startWhiteWin} moves={moves} position={ply} orientation={game.colour} onSelect={go} />
+          {summaryOpen ? (
+            <SummaryCard review={review} onStart={() => setSummary("closed")} />
           ) : exploring ? (
             <ExploreDetail
               explored={explored}
@@ -495,22 +479,65 @@ function SummaryCard({ review, onStart }: { review: Review; onStart: () => void 
   );
 }
 
-/** Grey shapes in the review's layout while it loads. */
+/** Grey shapes in the review's layout while it loads (a .review, so narrow windows stack it the same way). */
 export function ReviewPlaceholder() {
   return (
-    <div className="review-body placeholder-layout">
+    <div className="review review-placeholder">
       <span className="visually-hidden" role="status">
         Loading the review…
       </span>
-      <div className="board-col" aria-hidden="true">
-        <span className="placeholder board-placeholder" />
+      <div className="review-head" aria-hidden="true">
+        <span className="placeholder title-placeholder" />
+        <span className="placeholder wide" />
       </div>
-      <div className="coach-panel" aria-hidden="true">
-        <span className="placeholder panel-placeholder" />
-        <span className="placeholder panel-placeholder tall" />
+      <div className="review-body placeholder-layout" aria-hidden="true">
+        <div className="board-col">
+          <div className="board-row">
+            <span className="placeholder eval-placeholder" />
+            <span className="placeholder board-placeholder" />
+          </div>
+        </div>
+        <div className="coach-panel">
+          <span className="placeholder panel-placeholder" />
+          <span className="placeholder panel-placeholder tall" />
+        </div>
       </div>
     </div>
   );
+}
+
+/** A square button showing only an icon, named for screen readers and in its tooltip. */
+function IconButton({
+  icon: Icon,
+  label,
+  hint,
+  onClick,
+  disabled,
+}: {
+  icon: LucideIcon;
+  label: string;
+  /** A keyboard shortcut, shown in the tooltip. */
+  hint?: string;
+  onClick: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <button type="button" className="secondary icon-button" onClick={onClick} disabled={disabled} aria-label={label} title={hint ? `${label} (${hint})` : label}>
+      <Icon aria-hidden="true" />
+    </button>
+  );
+}
+
+/**
+ * The Summary card's state: "auto" shows it at the start of the game only (the usual rule after any move);
+ * "open" and "closed" are the Player's choice (the Summary button, or "Start review").
+ */
+export type SummaryState = "auto" | "open" | "closed";
+
+/** Whether the Summary card shows: never over a line being explored. */
+export function summaryShown(state: SummaryState, ply: number, exploring: boolean): boolean {
+  if (exploring) return false;
+  return state === "open" || (state === "auto" && ply === 0);
 }
 
 function legalTargets(fen: string, from: string): string[] {

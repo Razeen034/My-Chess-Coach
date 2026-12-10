@@ -4,7 +4,8 @@ import type { Label } from "../../server/classify.ts";
 import { LABEL_COLOR } from "./colors.ts";
 import { useWidth } from "./RatingChart.tsx";
 
-const HEIGHT = 110;
+/** A thin strip: Game Review shows it at the top of its coach panel. */
+const HEIGHT = 64;
 const PAD = { x: 6, y: 6 };
 
 /** The Player's moves worth a marker on the graph: their good finds and their errors. */
@@ -21,7 +22,6 @@ export function EvalGraph({
   position,
   orientation,
   onSelect,
-  height = HEIGHT,
 }: {
   startWhiteWin: number;
   moves: ReviewedMove[];
@@ -29,8 +29,6 @@ export function EvalGraph({
   position: number;
   orientation: "white" | "black";
   onSelect: (position: number) => void;
-  /** Pixel height; a thin strip in Game Review's coach panel. */
-  height?: number;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const width = useWidth(boxRef);
@@ -39,14 +37,14 @@ export function EvalGraph({
   const wins = [startWhiteWin, ...moves.map((m) => m.whiteWinAfter)];
   const n = wins.length - 1;
   const innerW = Math.max(1, width - 2 * PAD.x);
-  const innerH = height - 2 * PAD.y;
+  const innerH = HEIGHT - 2 * PAD.y;
   const x = (i: number) => PAD.x + (n === 0 ? 0 : (i / n) * innerW);
   // The Player's side at the bottom, as on the evaluation bar.
   const mine = (w: number) => (orientation === "white" ? w : 100 - w);
   const y = (w: number) => PAD.y + (1 - mine(w) / 100) * innerH;
 
   const edge = wins.map((w, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(w).toFixed(1)}`).join("");
-  const area = `${edge}L${x(n).toFixed(1)},${height - PAD.y}L${x(0).toFixed(1)},${height - PAD.y}Z`;
+  const area = `${edge}L${x(n).toFixed(1)},${HEIGHT - PAD.y}L${x(0).toFixed(1)},${HEIGHT - PAD.y}Z`;
 
   const nearest = (px: number) => Math.min(n, Math.max(0, Math.round(((px - PAD.x) / innerW) * n)));
   const onPointerMove = (e: PointerEvent<SVGSVGElement>) =>
@@ -69,7 +67,7 @@ export function EvalGraph({
         {width > 0 && (
           <svg
             width={width}
-            height={height}
+            height={HEIGHT}
             role="img"
             tabIndex={0}
             aria-label={`Evaluation graph: ${whiteText(wins[position] ?? 50)} at the board's position. Left and right arrow keys step through the game.`}
@@ -81,8 +79,8 @@ export function EvalGraph({
             <rect x={PAD.x} y={PAD.y} width={innerW} height={innerH} rx={4} className={`eval-graph-bg ${orientation}`} />
             <path d={area} className={`eval-graph-area ${orientation}`} />
             <line x1={PAD.x} x2={PAD.x + innerW} y1={y(50)} y2={y(50)} className="eval-graph-mid" />
-            <line x1={x(position)} x2={x(position)} y1={PAD.y} y2={height - PAD.y} className="eval-graph-now" />
-            {shown !== null && <line x1={x(shown)} x2={x(shown)} y1={PAD.y} y2={height - PAD.y} className="eval-graph-hover" />}
+            <line x1={x(position)} x2={x(position)} y1={PAD.y} y2={HEIGHT - PAD.y} className="eval-graph-now" />
+            {shown !== null && <line x1={x(shown)} x2={x(shown)} y1={PAD.y} y2={HEIGHT - PAD.y} className="eval-graph-hover" />}
             {moves.map((m) =>
               m.byPlayer && MARKED.has(m.label) ? (
                 <circle
