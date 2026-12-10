@@ -167,7 +167,7 @@ describe("Reasons for the Player's errors", () => {
     const { facts } = moves[2]!.reason!;
     expect(facts).toHaveLength(1);
     expect(facts[0]).toMatchObject({ kind: "positionWorse", expectedPointsBefore: 0.5 });
-    expect(facts[0]!.text).toMatch(/^No material is lost straight away, but your position gets worse: your Expected Points drop from 0\.50 to 0\.\d\d\.$/);
+    expect(facts[0]!.text).toMatch(/^This move makes your position worse: your Expected Points drop from 0\.50 to 0\.\d\d\.$/);
   });
 
   it("doesn't call a piece hanging when taking it back only evens a trade", async () => {
@@ -178,5 +178,25 @@ describe("Reasons for the Player's errors", () => {
 
     expect(moves[2]!.label).toMatch(/Mistake|Blunder/);
     expect(kinds(moves[2]!.reason)).toEqual(["positionWorse"]);
+  });
+
+  it("names a defended piece the Best Move wins, and not an even trade", async () => {
+    const game = ["e4", "e5", "Nf3", "Nc6", "c3", "Nd4", "a3"]; // 3...Nd4 can be taken by the c-pawn
+    h.engines.scoreAfter(game.slice(0, 7), { cp: 400 });
+    h.engines.bestMoveAfter(game.slice(0, 7), "g8f6");
+    h.engines.bestMoveAfter(game.slice(0, 6), "c3d4");
+    const moves = await reviewGame(game);
+    expect(moves[6]!.reason!.facts).toEqual([
+      expect.objectContaining({ kind: "missedCapture", undefended: false, text: "You could have won the knight on d4 with cxd4." }),
+    ]);
+  });
+
+  it("doesn't call a Best Move capture that only trades a missed capture", async () => {
+    const game = ["e4", "e5", "Nf3", "Nc6", "a3", "Nd4", "h3"];
+    h.engines.scoreAfter(game.slice(0, 7), { cp: 400 });
+    h.engines.bestMoveAfter(game.slice(0, 7), "g8f6");
+    h.engines.bestMoveAfter(game.slice(0, 6), "f3d4"); // Nxd4 exd4 is knight for knight
+    const moves = await reviewGame(game);
+    expect(kinds(moves[6]!.reason)).toEqual(["positionWorse"]);
   });
 });

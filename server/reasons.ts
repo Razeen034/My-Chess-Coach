@@ -21,9 +21,12 @@ export type Fact = { text: string } & (
   | { kind: "missedPunishment"; opponentMove: string; opponentLabel: Label; move: string }
   /** The Best Move started a forced checkmate in `inMoves` moves; `line` is the engine's mating line. */
   | { kind: "missedMate"; inMoves: number; line: string[] }
-  /** The opponent's best reply goes on to win `pawns` worth of material, more than the Best Move's line would lose. */
+  /**
+   * The opponent's best line after the move wins `pawns` worth of material in all, at least a pawn more than
+   * the Best Move's line would have lost.
+   */
   | { kind: "materialLost"; pawns: number; line: string[] }
-  /** No rule named the problem: the move just made the position worse, by this many Expected Points. */
+  /** No rule named the problem: the move made the position worse, from `expectedPointsBefore` to `expectedPointsAfter`. */
   | { kind: "positionWorse"; expectedPointsBefore: number; expectedPointsAfter: number }
   /** The move lets the opponent force checkmate in `inMoves` of their moves; `line` is the engine's mating line. */
   | { kind: "allowedMate"; inMoves: number; line: string[] }
@@ -62,12 +65,12 @@ export function findReason(input: ReasonInput): Reason {
   if (punishment) facts.push(punishment);
   const missedMateFact = missedMate(input);
   if (missedMateFact) facts.push(missedMateFact);
-  const mate = allowedMate(input);
-  if (mate) facts.push(mate);
+  const allowedMateFact = allowedMate(input);
+  if (allowedMateFact) facts.push(allowedMateFact);
   const lost = pieceLost(input);
   if (lost) facts.push(lost);
   // Material lost is the fallback for a reply that wins material in a way the facts above don't name.
-  const material = mate || lost ? null : materialLost(input);
+  const material = allowedMateFact || lost ? null : materialLost(input);
   if (material) facts.push(material);
   // A missed mate says all there is to say about what the Best Move would have won.
   if (!missedMateFact) {
@@ -86,7 +89,7 @@ function positionWorse({ expectedPointsBefore, expectedPointsAfter }: ReasonInpu
     kind: "positionWorse",
     expectedPointsBefore: before,
     expectedPointsAfter: after,
-    text: `No material is lost straight away, but your position gets worse: your Expected Points drop from ${before.toFixed(2)} to ${after.toFixed(2)}.`,
+    text: `This move makes your position worse: your Expected Points drop from ${before.toFixed(2)} to ${after.toFixed(2)}.`,
   };
 }
 
@@ -149,9 +152,10 @@ function materialLost({ fen, played, best, reply }: ReasonInput): Fact | null {
   return { kind: "materialLost", pawns, line, text };
 }
 
-/** A forced checkmate for the opponent after the move. */
-function allowedMate({ fen, played, reply }: ReasonInput): Fact | null {
+/** A forced checkmate for the opponent after the move, when there wasn't one before it. */
+function allowedMate({ fen, played, best, reply }: ReasonInput): Fact | null {
   if (!reply || !("mate" in reply.score) || reply.score.mate <= 0) return null;
+  if ("mate" in best.score && best.score.mate < 0) return null; // the mate was coming whatever the Player did
   const inMoves = reply.score.mate;
   const after = new Chess(fen);
   play(after, played);
@@ -163,26 +167,30 @@ function allowedMate({ fen, played, reply }: ReasonInput): Fact | null {
   return { kind: "allowedMate", inMoves, line, text };
 }
 
-/** A capture the Best Move made that wins material by exchange, when the move played took something else or nothing. */
+/** A capture by the Best Move that wins material once the exchange on that square is over, when the move played took something else or nothing. */
 function missedCapture({ fen, played, best }: ReasonInput): FactOf<"missedCapture"> | null {
   const square = best.move.slice(2, 4) as Square;
   if (played.slice(2, 4) === square) return null;
   const chess = new Chess(fen);
   const target = chess.get(square);
   if (!target || target.color === chess.turn()) return null;
-  if (exchange(chess, square) < 1) return null;
-  const move = new Chess(fen).move(uciMove(best.move)).san;
-  const piece = NAME[target.type]!;
   const undefended = chess.attackers(square, target.color).length === 0;
+  // What the Best Move itself nets: the piece taken, less what the opponent wins back on that square.
+  const move = play(chess, best.move);
+  const net = VALUE[target.type]! - exchange(chess, square);
+  if (net < 1) return null;
+  const piece = NAME[target.type]!;
   const text = undefended
-    ? `You could have taken the undefended ${piece} on ${square} with ${move}.`
-    : `You could have won the ${piece} on ${square} with ${move}.`;
-  return { kind: "missedCapture", piece, square, move, undefended, text };
+    ? `You could have taken the undefended ${piece} on ${square} with ${move.san}.`
+    : net >= VALUE[target.type]!
+      ? `You could have won the ${piece} on ${square} with ${move.san}.`
+      : `You could have won material by taking the ${piece} on ${square} with ${move.san}.`;
+  return { kind: "missedCapture", piece, square, move: move.san, undefended, text };
 }
 
 /**
- * A fork the Best Move made: after it, the piece moved attacks at least two of the opponent's pieces that
- * it could profitably take (the king, anything worth more than itself, or anything undefended), it can't
+ * A fork the Best Move made: after it, the piece moved attacks at least two of the opponent's pieces (not
+ * pawns) that it could profitably take (the king, anything worth more than itself, or anything undefended), it can't
  * simply be taken for profit itself, and the engine's line goes on to win material.
  */
 function missedFork({ fen, played, best }: ReasonInput): FactOf<"missedFork"> | null {
@@ -196,6 +204,7 @@ function missedFork({ fen, played, best }: ReasonInput): FactOf<"missedFork"> | 
     for (const p of row) {
       if (!p || p.color === us) continue;
       if (!chess.attackers(p.square, us).includes(move.to)) continue;
+      if (p.type === "p") continue; // attacking two loose pawns is not what a Player would call a fork
       const worthIt = p.type === "k" || VALUE[p.type]! > forker || chess.attackers(p.square, p.color).length === 0;
       if (worthIt) targets.push({ piece: NAME[p.type]!, square: p.square });
     }
