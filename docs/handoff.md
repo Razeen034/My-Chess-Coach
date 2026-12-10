@@ -1,25 +1,35 @@
 # Handoff: My Chess Coach
 
-Written 2026-12-10 16:27 EST. Every claim below was true then but may have moved on. Check branches, PRs and issues (`git status`, `gh pr list`, `gh issue list`) before acting on any of it.
+Written 2026-12-10 18:41 EST. Every claim below was true then but may have moved on. Check branches, PRs and issues (`git status`, `gh pr list`, `gh issue list`) before acting on any of it.
 
-_Next session: ask whether to start #27 (Analysis screen), then #30 (Settings screen and theme toggle). Those two finish the look-and-feel spec #24._
+_Next session: there is no open issue. The look-and-feel spec (#24) is finished and closed. Ask the user what comes next: the comparison game's Chess.com labels (below), trying Ollama, or planning the next feature (Training, Book Openings or Sparring, each needing a spec first)._
 
 ## Where things stand
 
 - **Repo:** `/Users/razeen/Desktop/My-Chess-Coach`, public at https://github.com/Razeen034/My-Chess-Coach. The tracker is GitHub Issues (see `CLAUDE.md`, `docs/agents/`).
-- **Local checkout:** `master` at `feb305d`, clean. No open PRs. Only `master` exists, locally and on GitHub; merged branches are deleted after each merge, which the user approved.
-- **Open issues:** spec #24 "Look and feel" and its last two tickets: #27 (Analysis screen) and #30 (Settings screen and theme toggle). #30 is blocked by #27.
+- **Local checkout:** `master` at `5ff353d` (plus this handoff), clean. No open PRs and no open issues. Only `master` exists, locally and on GitHub; merged branches are deleted after each merge, which the user approved.
 - **Done on `master` since the last handoff:**
   - Game Review spec #1, closed: #8 rule-based Reasons (PR #20), #9 Ollama Explanations (PR #21).
   - Bug fixes: #22 time estimate learned its pace from cached positions (PR #23); #34 Re-analyse offered for games already analysed at the current depths (PR #35).
-  - Look and feel: #25 tokens, palette, board and logo (PR #31); #28 sidebar shell and hash addresses (PR #32); #26 Games screen (PR #33); #29 Game Review layout (PR #36).
+  - Look and feel, spec #24 (closed), all six tickets:
+    - #25 tokens, palette, board and logo (PR #31)
+    - #28 sidebar shell and hash addresses (PR #32)
+    - #26 Games screen (PR #33)
+    - #29 Game Review layout (PR #36)
+    - #27 Analysis screen (PR #37)
+    - #30 Settings in groups and the System/Light/Dark theme (PR #38)
 - **The user's app** (`npm run dev`: API on 127.0.0.1:3001, Vite on 5173, real data in `data/coach.sqlite`). Don't start a second analysing server on the real database.
 - **Ollama:** not installed on this Mac, and no model is set, so Explanations fall back to the rule-based sentences. Nothing in #9 has run against a real model.
 
-## Look and feel: how the work runs
+## How UI work runs (kept from the look-and-feel spec)
 
-- **Decisions:** all 26 are in `docs/design/look-and-feel.md`; the spec is #24. Each ticket's acceptance criteria are in its issue.
+- **Decisions:** all 26 are in `docs/design/look-and-feel.md`; spec #24 is closed. They still guide any new screen.
 - **Per ticket:** branch `issue-<N>-<slug>`; tests first; run the typecheck, the full suite and the build; commit; run the two-axis review (the `code-review` skill, Standards and Spec in parallel); fix what it finds and commit; then **ask before pushing**. The PR body (`pr` skill) carries before/after screenshots attached with `gh pr create --attach`.
+- **Theme:** every colour that differs in dark mode is written once as `light-dark(light, dark)`. `color-scheme` picks the side: the Mac's own setting, or `data-theme` on `<html>` set by the toggle (`web/src/theme.ts`, plus an inline script in `web/index.html` so there's no flash). `light-dark()` needs Safari 17.5 or Chromium 123; this Mac has Safari 27 and Brave 159.
+- **Shared pieces:**
+  - `web/src/analysisText.ts`: the words for analysis status, shared by the sidebar and the Analysis screen.
+  - `toolState` in `Sidebar.tsx`: Stockfish missing is a red dot; Ollama off is a grey ring.
+  - `.segmented`: the toggle-button row used on the Analysis screen and for the theme.
 - **Stylesheet rules** are enforced by `web/src/styles.test.ts`:
   - colours, spacing, font sizes and radii come only from tokens;
   - no rule is defined twice;
@@ -53,8 +63,8 @@ _Next session: ask whether to start #27 (Analysis screen), then #30 (Settings sc
 
 ## Suggested skills
 
-- `tdd`: for #27 and #30.
+- `grilling`: to plan the next feature (Training, Book Openings or Sparring); its decisions go in a design doc and a spec issue, as for #24.
+- `tdd`: for any ticket.
 - `code-review`: after each ticket (Standards and Spec reviews in parallel).
 - `pr`: for each PR body.
-- `dataviz`: if #27's progress card or #30's theme work needs new colours. Its validator is `scripts/validate_palette.js`.
-- `grilling`: if the user wants to plan the next feature after #24 (Training, Book Openings, Sparring; each needs a spec).
+- `dataviz`: before adding any colour. Its validator is `scripts/validate_palette.js`.
