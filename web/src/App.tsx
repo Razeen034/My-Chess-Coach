@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { FieldErrors, Settings } from "../../server/settings.ts";
 import type { ToolStatus } from "../../server/tools.ts";
+import { Analysis } from "./Analysis.tsx";
+import { useAnalysisStatus } from "./analysisStatus.ts";
 import { Games } from "./Games.tsx";
-import { Logo } from "./Logo.tsx";
 import { GameReview } from "./GameReview.tsx";
+import { useRoute } from "./route.ts";
+import { Sidebar, type Tools } from "./Sidebar.tsx";
 
-type Status = { stockfish: ToolStatus; ollama: ToolStatus };
+type Status = NonNullable<Tools>;
 
 const FIELDS: { key: keyof Settings; label: string; hint: string; type?: string }[] = [
   { key: "chessComUsername", label: "Chess.com username", hint: "Whose rapid games to import." },
@@ -59,8 +62,8 @@ export function App() {
   // The username as last saved (not as currently typed), and a counter bumped on every save.
   const [savedUsername, setSavedUsername] = useState("");
   const [savedVersion, setSavedVersion] = useState(0);
-  // The game open in Game Review, if any. The main page stays mounted (hidden) so its filters and page survive.
-  const [reviewUrl, setReviewUrl] = useState<string | null>(null);
+  const { route, go, replace } = useRoute();
+  const analysis = useAnalysisStatus();
 
   const refreshStatus = useCallback(async () => {
     setStatus(null);
@@ -101,35 +104,96 @@ export function App() {
     }
   }
 
+  // Keeps the review's move in the address as the Player steps through it, without adding history entries.
+  const reviewUrl = route.screen === "review" ? route.url : null;
+  const onPlyChange = useCallback(
+    (ply: number) => {
+      if (reviewUrl) replace({ screen: "review", url: reviewUrl, ply });
+    },
+    [reviewUrl, replace],
+  );
+
+  // A new screen starts at its top.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [route.screen, reviewUrl]);
+
   if (loadError) return <main className="page"><p className="error">{loadError}</p></main>;
   if (!settings) return <main className="page"><p>Loading…</p></main>;
 
-  const openReview = (url: string) => {
-    setReviewUrl(url);
-    window.scrollTo(0, 0);
-  };
+  return (
+    <div className="shell">
+      <Sidebar screen={route.screen} analysis={analysis} tools={status} />
+      <div className="screen">
+        {/* Games stays mounted when hidden, so its filters and page survive a visit elsewhere. */}
+        <main className="page" hidden={route.screen !== "games"}>
+          <Games username={savedUsername} version={savedVersion} onReview={(url) => go({ screen: "review", url, ply: 0 })} />
+        </main>
+        {route.screen === "analysis" && (
+          <main className="page">
+            <Analysis enabled={!!savedUsername} onProgress={() => {}} />
+          </main>
+        )}
+        {route.screen === "review" && (
+          <GameReview
+            key={route.url}
+            url={route.url}
+            initialPly={route.ply}
+            onPlyChange={onPlyChange}
+            onBack={() => go({ screen: "games" })}
+          />
+        )}
+        {route.screen === "settings" && (
+          <main className="page">
+            <SettingsScreen
+              settings={settings}
+              errors={errors}
+              saved={saved}
+              status={status}
+              onChange={(next) => {
+                setSaved(false);
+                setSettings(next);
+              }}
+              onSave={save}
+              onRefreshStatus={refreshStatus}
+            />
+          </main>
+        )}
+      </div>
+    </div>
+  );
+}
 
+/** Settings and the tool status, as they were on the old single page (restyled in a later ticket). */
+function SettingsScreen({
+  settings,
+  errors,
+  saved,
+  status,
+  onChange,
+  onSave,
+  onRefreshStatus,
+}: {
+  settings: Settings;
+  errors: FieldErrors;
+  saved: boolean;
+  status: Status | null;
+  onChange: (next: Settings) => void;
+  onSave: (e: FormEvent) => void;
+  onRefreshStatus: () => void;
+}) {
   return (
     <>
-    {reviewUrl && <GameReview url={reviewUrl} onBack={() => setReviewUrl(null)} />}
-    <main className="page" hidden={reviewUrl !== null}>
-      <h1 className="brand">
-        <Logo />
-        My Chess Coach
-      </h1>
-
-      <Games username={savedUsername} version={savedVersion} onReview={openReview} />
-
       <section className="card">
         <div className="card-head">
           <h2>Status</h2>
-          <button type="button" className="secondary" onClick={refreshStatus}>Check again</button>
+          <button type="button" className="secondary" onClick={onRefreshStatus}>Check again</button>
         </div>
         <ToolRow name="Stockfish" status={status?.stockfish} />
         <ToolRow name="Ollama" status={status?.ollama} />
       </section>
 
-      <form className="card" onSubmit={save}>
+      <form className="card" onSubmit={onSave}>
         <h2>Settings</h2>
         {FIELDS.map(({ key, label, hint, type }) => (
           <label key={key} className="field">
@@ -138,13 +202,12 @@ export function App() {
               type={type ?? "text"}
               value={settings[key]}
               aria-invalid={Boolean(errors[key])}
-              onChange={(e) => {
-                setSaved(false);
-                setSettings({
+              onChange={(e) =>
+                onChange({
                   ...settings,
                   [key]: type === "number" ? e.target.valueAsNumber : e.target.value,
-                });
-              }}
+                })
+              }
             />
             {errors[key] ? <span className="error">{errors[key]}</span> : <span className="hint">{hint}</span>}
           </label>
@@ -154,7 +217,6 @@ export function App() {
           {saved && <span className="ok">Saved.</span>}
         </div>
       </form>
-    </main>
     </>
   );
 }

@@ -3,7 +3,7 @@ import type { SyncResult } from "../../server/importer.ts";
 import type { GamePage, RatingPoint } from "../../server/games.ts";
 import type { GameAnalysisStatus } from "../../server/analysis.ts";
 import type { GameListSummary } from "../../server/review.ts";
-import { Analysis } from "./Analysis.tsx";
+import { useAnalysisStatus } from "./analysisStatus.ts";
 import { DateFilter } from "./DateFilter.tsx";
 import { RatingChart } from "./RatingChart.tsx";
 import { rangeQuery, type Range } from "./dateRange.ts";
@@ -39,6 +39,12 @@ export function Games({
   const [dataVersion, setDataVersion] = useState(0);
   const [analysisTick, setAnalysisTick] = useState(0);
   const onAnalysisProgress = useCallback(() => setAnalysisTick((t) => t + 1), []);
+  // Refresh the list as background analysis finishes games (its status is polled for the sidebar anyway).
+  const analysis = useAnalysisStatus();
+  const finished = analysis ? `${analysis.analysedInScope}/${analysis.done}` : "";
+  useEffect(() => {
+    if (finished) onAnalysisProgress();
+  }, [finished, onAnalysisProgress]);
   const autoSynced = useRef(false);
 
   // Games for the current range and page. Refetching keeps the old list on screen, dimmed.
@@ -104,7 +110,6 @@ export function Games({
 
   return (
     <>
-    <Analysis enabled={!!username} onProgress={onAnalysisProgress} />
     <section className="card">
       <div className="card-head">
         <h2>Games</h2>

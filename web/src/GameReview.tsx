@@ -10,6 +10,9 @@ import { cachedView, useLive } from "./live.ts";
 import { EvalGraph } from "./EvalGraph.tsx";
 import { ENGINE_COLOR, GOOD_MOVE_COLOR, LABEL_COLOR } from "./colors.ts";
 
+/** The Mac's "Reduce motion" setting: the board then moves pieces without animating them. */
+const REDUCE_MOTION = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
 /** Arrows in their full label colours, a little see-through so the piece underneath shows. */
 const ARROW_OPTIONS = { ...defaultArrowOptions, opacity: 0.85 };
 
@@ -54,8 +57,21 @@ export function formatScore(score: Score): string {
   return `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p).toFixed(1)}`;
 }
 
-/** Loads a game's review, asking for analysis first when the game hasn't been analysed yet. */
-export function GameReview({ url, onBack }: { url: string; onBack: () => void }) {
+/**
+ * Loads a game's review, asking for analysis first when the game hasn't been analysed yet. It opens at
+ * `initialPly` and reports each move change, so the address can keep the place.
+ */
+export function GameReview({
+  url,
+  initialPly = 0,
+  onPlyChange,
+  onBack,
+}: {
+  url: string;
+  initialPly?: number;
+  onPlyChange?: (ply: number) => void;
+  onBack: () => void;
+}) {
   const [result, setResult] = useState<ReviewResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -110,7 +126,7 @@ export function GameReview({ url, onBack }: { url: string; onBack: () => void })
           </p>
         </section>
       )}
-      {result?.ready && <ReviewView review={result.review} />}
+      {result?.ready && <ReviewView review={result.review} initialPly={initialPly} onPlyChange={onPlyChange} />}
     </main>
   );
 }
@@ -119,8 +135,21 @@ export function GameReview({ url, onBack }: { url: string; onBack: () => void })
 type Explored = { san: string; uci: string; fenBefore: string; fenAfter: string; colour: "white" | "black" };
 
 /** The review: board you can play on, evaluation bar, move list with labels, and the engine's top 3 moves. */
-export function ReviewView({ review, initialPly = 0, liveEnabled = true }: { review: Review; initialPly?: number; liveEnabled?: boolean }) {
-  const [ply, setPly] = useState(initialPly);
+export function ReviewView({
+  review,
+  initialPly = 0,
+  liveEnabled = true,
+  onPlyChange,
+}: {
+  review: Review;
+  initialPly?: number;
+  liveEnabled?: boolean;
+  onPlyChange?: (ply: number) => void;
+}) {
+  const [ply, setPly] = useState(Math.min(initialPly, review.moves.length));
+  useEffect(() => {
+    onPlyChange?.(ply);
+  }, [ply, onPlyChange]);
   const [explored, setExplored] = useState<Explored[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [promotion, setPromotion] = useState<{ from: string; to: string } | null>(null);
@@ -335,7 +364,7 @@ export function ReviewView({ review, initialPly = 0, liveEnabled = true }: { rev
                   darkSquareNotationStyle: { color: "var(--board-light)" },
                   allowDragging: true,
                   allowDrawingArrows: false,
-                  animationDurationInMs: 150,
+                  animationDurationInMs: REDUCE_MOTION ? 0 : 150,
                   canDragPiece: ({ piece }) => piece.pieceType[0] === boardFen.split(" ")[1],
                   onPieceDrop: ({ sourceSquare, targetSquare }) => (targetSquare ? tryMove(sourceSquare, targetSquare) : false),
                   onSquareClick,
