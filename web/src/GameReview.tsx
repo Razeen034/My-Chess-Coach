@@ -502,6 +502,13 @@ function MoveDetail({
           Best was <strong>{move.bestMove.san}</strong> <span className="hint">(blue arrow)</span>
         </p>
       )}
+      {move.reason && (
+        <ul className="reasons">
+          {move.reason.facts.map((f) => (
+            <li key={f.kind}>{f.text}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
