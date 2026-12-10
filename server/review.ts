@@ -295,4 +295,4 @@ function sanOf(fen: string, uci: string): string {
 }
 
 const round = (x: number) => Math.round(x * 10_000) / 10_000;
-const cutToTenth = (x: number) => Math.floor(x * 10 + 1e-9) / 10;
+export const cutToTenth = (x: number) => Math.floor(x * 10 + 1e-9) / 10;

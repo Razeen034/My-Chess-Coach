@@ -116,7 +116,6 @@ export function RatingChart({
   return (
     <div className="rating-chart">
       <div className="chart-title">
-        <h3>Rapid rating</h3>
         {last && (
           <dl className="chart-stats">
             <div>

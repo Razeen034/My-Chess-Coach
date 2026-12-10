@@ -39,6 +39,8 @@ describe("sync", () => {
       timeControl: "600",
       rated: true,
       accuracies: { white: 78.4, black: 61.2 },
+      chessComAccuracy: 78.4, // the Player's, as Chess.com shows it
+      opening: "Italian Game: Giuoco Piano", // from the moves; needs no analysis
       analysis: null, // older than the default 60-day analysis scope
       summary: null, // so no summary yet
     });

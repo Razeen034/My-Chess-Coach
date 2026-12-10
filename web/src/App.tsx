@@ -136,7 +136,7 @@ export function App() {
       <Sidebar screen={route.screen} analysis={analysis} tools={status} />
       <div className="screen">
         {/* Games stays mounted when hidden, so its filters and page survive a visit elsewhere. */}
-        <main className="page" hidden={route.screen !== "games"}>
+        <main className="page wide" hidden={route.screen !== "games"}>
           <h1 className="visually-hidden">Games</h1>
           <Games
             username={savedUsername}

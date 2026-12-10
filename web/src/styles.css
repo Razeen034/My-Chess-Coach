@@ -43,7 +43,7 @@
   --eval-black: #33312d;
   --eval-line: #8c8a84;
   --piece-white: #f4f3ef;
-  --piece-black: #33312d;
+  --piece-black: #0d0c0b;
 
   /* Spacing: 4 px steps, with half steps for tight spots. */
   --space-0-5: 2px;
@@ -133,23 +133,62 @@ button { font: inherit; font-weight: 600; padding: var(--space-2) var(--space-5)
 button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); padding: var(--space-1) var(--space-3); font-weight: 500; }
 button:disabled { opacity: 0.5; cursor: default; }
 
-/* Games table */
+/* Games table: one row per game, the whole row opens Game Review. */
 table.games { width: 100%; border-collapse: collapse; margin-top: var(--space-3); font-size: var(--text-base); }
 .games th { text-align: left; font-weight: 600; color: var(--muted); font-size: var(--text-sm); padding: var(--space-1-5) var(--space-2); border-bottom: 1px solid var(--border); }
-.games td { padding: var(--space-2) var(--space-2); border-bottom: 1px solid var(--border); }
+.games td { padding: var(--space-2-5) var(--space-2); border-bottom: 1px solid var(--border); vertical-align: middle; }
 .games th.num, .games td.num { text-align: right; }
-.games td.num { font-variant-numeric: tabular-nums; }
-.games td.accuracy { font-weight: 600; white-space: nowrap; }
-.games td.accuracy .hint { font-weight: 400; font-size: var(--text-xs); }
-.games td.count { font-weight: 700; }
-.games td.count.zero { color: var(--muted); font-weight: 400; }
-.piece { display: inline-block; width: 10px; height: 10px; border-radius: var(--radius-xs); margin-right: var(--space-2); border: 1px solid var(--muted); vertical-align: -1px; }
+.games td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.game-row { cursor: pointer; transition: background var(--motion); }
+.game-row:hover, .game-row:focus-within { background: var(--surface-2); }
+.col-result { width: 1%; }
+.result-square { display: inline-grid; place-items: center; width: var(--space-6); height: var(--space-6); border-radius: var(--radius-xs); font-weight: 800; font-size: var(--text-sm); }
+.result-square.win { background: var(--result-win); color: var(--on-result-win); }
+.result-square.loss { background: var(--result-loss); color: var(--on-result-loss); }
+.result-square.draw { background: var(--result-draw); color: var(--on-result-draw); }
+.players { display: flex; flex-direction: column; gap: var(--space-0-5); }
+.player { display: flex; align-items: center; gap: var(--space-1-5); white-space: nowrap; }
+.games .rating { color: var(--muted); font-variant-numeric: tabular-nums; }
+.games a.opponent { color: var(--text); font-weight: 600; text-decoration: none; }
+.games a.opponent:hover { text-decoration: underline; }
+.chesscom-link { display: inline-flex; margin-left: var(--space-1); color: var(--muted); vertical-align: middle; }
+.chesscom-link:hover { color: var(--text); }
+.chesscom-link svg { width: var(--space-3); height: var(--space-3); }
+.status-row td { padding: 0; border: none; }
+.piece { display: inline-block; width: 12px; height: 12px; border-radius: var(--radius-xs); border: 1px solid var(--muted); flex: none; }
 .piece.white { background: var(--piece-white); }
 .piece.black { background: var(--piece-black); }
-.result { font-weight: 600; text-transform: capitalize; text-decoration: none; }
-.result.win { color: var(--ok); }
-.result.loss { color: var(--bad); }
-.result.draw { color: var(--muted); }
+.col-opening { color: var(--muted); max-width: 16em; }
+.games td.accuracy strong { display: block; font-size: var(--text-md); }
+.games td.accuracy .chesscom { display: block; color: var(--muted); font-size: var(--text-xs); }
+.errors { white-space: nowrap; }
+.pill { display: inline-block; margin-right: var(--space-1); padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 700; background: var(--label); color: var(--on-label); font-variant-numeric: tabular-nums; }
+.analysis-state { color: var(--muted); font-size: var(--text-sm); }
+.analysis-state.analysing { color: var(--link); font-weight: 600; }
+.games td.date .hint { display: block; font-size: var(--text-xs); }
+/* A narrower card drops the opening, then Chess.com's accuracy (measured on the card, so the sidebar's
+   width doesn't matter). */
+.games-card { container-type: inline-size; }
+@container (max-width: 720px) { .col-opening { display: none; } }
+@container (max-width: 560px) { .games td.accuracy .chesscom { display: none; } }
+
+/* Loading: grey shapes where the rows will be. */
+.placeholder { display: block; height: var(--space-3); width: 5em; margin: var(--space-0-5) 0; border-radius: var(--radius-xs); background: var(--surface-2); animation: placeholder-pulse 1.4s ease-in-out infinite; }
+.placeholder.wide { width: 9em; }
+.placeholder.short { width: 3em; }
+.placeholder.square { width: var(--space-6); height: var(--space-6); }
+@keyframes placeholder-pulse { 50% { opacity: 0.45; } }
+
+/* A button with an icon; the spinner turns while it works. */
+button.with-icon { display: inline-flex; align-items: center; gap: var(--space-1-5); }
+button.with-icon svg { width: var(--space-4); height: var(--space-4); }
+.spinner { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* The rating card: its date filter sits in the header. */
+.chart-card-head { flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.chart-card-head h2 { margin: 0; }
+.chart-card-head .filter-row { margin: 0; }
 
 /* Date filter */
 .filter-row { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
@@ -164,7 +203,6 @@ table.games { width: 100%; border-collapse: collapse; margin-top: var(--space-3)
 /* Rating graph */
 .rating-chart { margin-bottom: var(--space-5); }
 .chart-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
-.chart-title h3 { margin: 0; font-size: var(--text-base); }
 .chart-stats { display: flex; gap: var(--space-5); margin: 0; }
 .chart-stats div { display: flex; flex-direction: column; }
 .chart-stats dt { color: var(--muted); font-size: var(--text-xs); }
@@ -204,11 +242,9 @@ table.games { width: 100%; border-collapse: collapse; margin-top: var(--space-3)
 .status.analysing { color: var(--link); }
 .status.queued, .status.failed { color: var(--muted); }
 .link-button { background: none; border: none; padding: 0; color: var(--link); font-weight: 600; font-size: var(--text-sm); cursor: pointer; text-decoration: underline; }
-.link-button.opponent { color: var(--text); text-decoration: none; font-weight: 500; font-size: inherit; }
-.link-button.opponent:hover { text-decoration: underline; }
 
 /* Game Review */
-.review-page { max-width: 1060px; }
+.review-page, .page.wide { max-width: 1060px; }
 .back { margin-bottom: var(--space-3-5); }
 .review { outline: none; }
 .review-head h2 { margin: 0 0 var(--space-1); font-size: var(--text-xl); }
@@ -248,9 +284,9 @@ table.games { width: 100%; border-collapse: collapse; margin-top: var(--space-3)
 .badge.excellent, .tag.excellent { --label: var(--label-excellent); --on-label: var(--on-label-excellent); }
 .badge.good, .tag.good { --label: var(--label-good); --on-label: var(--on-label-good); }
 .badge.inaccuracy, .tag.inaccuracy { --label: var(--label-inaccuracy); --on-label: var(--on-label-inaccuracy); }
-.badge.mistake, .tag.mistake { --label: var(--label-mistake); --on-label: var(--on-label-mistake); }
-.badge.miss, .tag.miss { --label: var(--label-miss); --on-label: var(--on-label-miss); }
-.badge.blunder, .tag.blunder { --label: var(--label-blunder); --on-label: var(--on-label-blunder); }
+.badge.mistake, .tag.mistake, .pill.mistake { --label: var(--label-mistake); --on-label: var(--on-label-mistake); }
+.badge.miss, .tag.miss, .pill.miss { --label: var(--label-miss); --on-label: var(--on-label-miss); }
+.badge.blunder, .tag.blunder, .pill.blunder { --label: var(--label-blunder); --on-label: var(--on-label-blunder); }
 .badge.book, .tag.book { --label: var(--border); --on-label: var(--text); }
 .tag.book::before { background: var(--muted); }
 .badge { display: inline-block; font-size: var(--text-xs); font-weight: 700; padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); background: var(--label); color: var(--on-label); }

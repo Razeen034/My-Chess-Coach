@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { LABELS } from "../../server/classify.ts";
-import { LABEL_COLOR, colorTokenCss, colorTokens, textOn } from "./colors.ts";
+import { LABEL_COLOR, RESULT_COLOR, colorTokenCss, colorTokens, textOn } from "./colors.ts";
 import { contrastRatio } from "./contrast.ts";
 
 describe("colour tokens from colors.ts", () => {
@@ -15,6 +15,14 @@ describe("colour tokens from colors.ts", () => {
     for (const label of LABELS) {
       const key = label.toLowerCase();
       expect(contrastRatio(tokens[`--on-label-${key}`]!, LABEL_COLOR[label])).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("gives each game result a colour with readable letters (at least 4.5:1)", () => {
+    const tokens = colorTokens();
+    for (const result of ["win", "loss", "draw"] as const) {
+      expect(tokens[`--result-${result}`]).toBe(RESULT_COLOR[result]);
+      expect(contrastRatio(tokens[`--on-result-${result}`]!, RESULT_COLOR[result])).toBeGreaterThanOrEqual(4.5);
     }
   });
 

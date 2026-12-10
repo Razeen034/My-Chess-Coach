@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { Chess } from "chess.js";
-import { positionKey } from "./positions.ts";
+import { gamePositions, positionKey } from "./positions.ts";
 
 /** A named opening line, e.g. { eco: "C50", name: "Italian Game: Giuoco Piano" }. */
 export type Opening = { eco: string; name: string };
@@ -13,6 +13,25 @@ export type OpeningBook = {
   nameAt(key: string): Opening | null;
   size: number;
 };
+
+/**
+ * The opening a game played: the deepest named line it reached while every move so far was Book.
+ * Null when it never was in the book (or the record can't be read). Needs no engine analysis.
+ */
+export function gameOpening(pgn: string, book: OpeningBook): Opening | null {
+  let positions;
+  try {
+    positions = gamePositions(pgn);
+  } catch {
+    return null;
+  }
+  let opening: Opening | null = null;
+  for (const p of positions.slice(1)) {
+    if (!book.isBook(p.key)) break;
+    opening = book.nameAt(p.key) ?? opening;
+  }
+  return opening;
+}
 
 const DATA_DIR = new URL("./data/openings/", import.meta.url);
 let cached: OpeningBook | null = null;
