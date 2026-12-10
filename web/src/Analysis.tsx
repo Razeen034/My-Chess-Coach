@@ -253,7 +253,7 @@ export function Analysis({ enabled }: { enabled: boolean }) {
                 disabled={busy}
                 title="Redo these games at the current depth settings"
                 onClick={() => {
-                  if (confirm(`Re-analyse ${offer.games} games at the current depths? This takes ${formatDuration(offer.seconds)}.`)) {
+                  if (confirm(`Analyse ${offer.games} games at the current depths (including ones analysed less deeply before)? This takes ${formatDuration(offer.seconds)}.`)) {
                     act("reanalyse", { scope: selected });
                   }
                 }}

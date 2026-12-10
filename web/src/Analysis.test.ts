@@ -38,4 +38,3 @@ describe("reanalyseOffer", () => {
     expect(reanalyseOffer(null, null)).toBeNull();
   });
 });
-

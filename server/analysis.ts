@@ -196,7 +196,7 @@ export class AnalysisService {
     this.kick();
   }
 
-  /** Queues every game in `scope` again, to be redone at the current depths. */
+  /** Queues the games in `scope` not yet analysed at the current depths, to be (re)done at those depths. */
   async reanalyse(scope: Scope): Promise<void> {
     const player = await this.deps.player();
     if (!player) return;
@@ -204,7 +204,9 @@ export class AnalysisService {
       `INSERT INTO game_analysis (url, status) VALUES (?, 'queued')
        ON CONFLICT (url) DO UPDATE SET status = 'queued'`,
     );
-    for (const url of this.gamesInScope(player, scope)) stmt.run(url);
+    // Games already analysed at the current depths would finish at once and change nothing: leave them be.
+    const config = await this.deps.config();
+    for (const url of this.gamesInScope(player, scope)) if (!this.analysedAtLeast(url, config)) stmt.run(url);
     this.error = null;
     this.kick();
   }

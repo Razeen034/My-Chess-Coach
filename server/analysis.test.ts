@@ -100,6 +100,16 @@ describe("choosing the scope", () => {
     expect((await post("/api/analysis/estimate", { ...scope, reanalyse: true })).json()).toMatchObject({ toAnalyse: 5, positions: 35 });
     await h.saveSettings({ engineDepth: 12 }); // shallower than what is stored: nothing to redo
     expect((await post("/api/analysis/estimate", { ...scope, reanalyse: true })).json()).toMatchObject({ toAnalyse: 2 });
+    await h.saveSettings({ engineDepth: 16, deepDepth: 22 }); // a deeper pass 2 alone counts too
+    expect((await post("/api/analysis/estimate", { ...scope, reanalyse: true })).json()).toMatchObject({ toAnalyse: 5 });
+  });
+
+  it("re-analyses only the games not yet analysed at the current depths", async () => {
+    await syncAndSettle(); // 3001, 2004 and 2001 analysed at the current depths
+    await post("/api/analysis/reanalyse", { scope: { kind: "all" } });
+    expect(await gameStatuses()).toMatchObject({ "3001": "done", "2004": "done", "2001": "done" });
+    await h.analysisIdle();
+    expect(Object.values(await gameStatuses()).every((s) => s === "done")).toBe(true); // 1004 and 1001 too
   });
 
   it("doesn't learn its pace from positions answered from the cache", async () => {
@@ -113,7 +123,8 @@ describe("choosing the scope", () => {
     await h.analysisIdle();
     expect(h.engines.searches.length).toBe(searches);
     // Forget that 1004 and 1001 were analysed, to ask the same question again: the pace must be unchanged.
-    h.db.prepare("DELETE FROM game_analysis WHERE url LIKE '%/1004' OR url LIKE '%/1001'").run();
+    const forget = h.db.prepare("DELETE FROM game_analysis WHERE url = ?");
+    for (const id of ["1004", "1001"]) forget.run(url(id));
     expect((await post("/api/analysis/estimate", all)).json()).toMatchObject({ positions: 14, seconds: before.seconds });
   });
 
