@@ -106,10 +106,12 @@ describe("choosing the scope", () => {
 
   it("re-analyses only the games not yet analysed at the current depths", async () => {
     await syncAndSettle(); // 3001, 2004 and 2001 analysed at the current depths
+    await post("/api/analysis/pause"); // so whatever gets queued stays visible
     await post("/api/analysis/reanalyse", { scope: { kind: "all" } });
-    expect(await gameStatuses()).toMatchObject({ "3001": "done", "2004": "done", "2001": "done" });
+    expect(await gameStatuses()).toEqual({ "3001": "done", "2004": "done", "2001": "done", "1004": "queued", "1001": "queued" });
+    await post("/api/analysis/resume");
     await h.analysisIdle();
-    expect(Object.values(await gameStatuses()).every((s) => s === "done")).toBe(true); // 1004 and 1001 too
+    expect(Object.values(await gameStatuses()).every((s) => s === "done")).toBe(true);
   });
 
   it("doesn't learn its pace from positions answered from the cache", async () => {
