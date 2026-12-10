@@ -59,6 +59,12 @@
   --space-8: 32px;
   --space-10: 40px;
 
+  /* App shell */
+  --sidebar-width: 224px;
+  --sidebar-collapsed: 64px;
+  --icon: 20px;
+  --motion: 150ms ease;
+
   /* Corner radius */
   --radius-xs: 4px;
   --radius-sm: 6px;
@@ -322,3 +328,52 @@ table.games { width: 100%; border-collapse: collapse; margin-top: var(--space-3)
 .brand svg { width: 32px; height: 32px; flex: none; }
 .brand .logo-bg { fill: var(--accent); }
 .brand .logo-mark { fill: var(--on-accent); }
+
+/* Text for screen readers only (each screen's heading). */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.screen > main:focus { outline: none; }
+
+/* App shell: a sidebar of sections beside the current screen. */
+.shell { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: 100vh; }
+.screen { min-width: 0; }
+/* The rail runs the page's full height; its contents stay in view while the screen scrolls. */
+.sidebar { background: var(--surface); border-right: 1px solid var(--border); }
+.sidebar-inner { position: sticky; top: 0; height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-3); overflow-y: auto; }
+.sidebar a { color: var(--text); text-decoration: none; }
+.sidebar-brand { padding: var(--space-1) var(--space-2); font-weight: 700; font-size: var(--text-lg); }
+.sidebar-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.sidebar-links a { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); font-weight: 600; transition: background var(--motion); }
+.sidebar-links a:hover { background: var(--surface-2); }
+.sidebar-links a[aria-current="page"] { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+.sidebar-links svg { width: var(--icon); height: var(--icon); flex: none; }
+.sidebar-footer { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-2) 0; border-top: 1px solid var(--border); font-size: var(--text-sm); }
+.sidebar-analysis { display: flex; align-items: center; gap: var(--space-2); }
+.sidebar-analysis .sidebar-text { color: var(--muted); }
+.progress-ring { width: 24px; height: 24px; flex: none; transform: rotate(-90deg); }
+.progress-ring circle { fill: none; stroke-width: 3; }
+.progress-ring-track { stroke: var(--grid); }
+.progress-ring-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset var(--motion); }
+.tool-dots { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.tool-dot { display: inline-flex; align-items: center; gap: var(--space-1-5); color: var(--muted); font-size: var(--text-xs); }
+.tool-dot:hover { color: var(--text); }
+.tool-dot .dot { width: var(--space-2); height: var(--space-2); }
+.tool-dot.ok .dot { background: var(--ok); }
+/* Off is a hollow ring, not just a different colour. */
+.tool-dot.off .dot { background: transparent; box-shadow: inset 0 0 0 2px var(--muted); }
+.tool-dot.checking .dot { background: var(--border); }
+
+/* A narrow window: the sidebar shrinks to icons, the analysis line to its ring. */
+@media (max-width: 900px) {
+  .shell { grid-template-columns: var(--sidebar-collapsed) minmax(0, 1fr); }
+  .sidebar-inner { padding: var(--space-3) var(--space-2); align-items: center; }
+  .sidebar-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .sidebar-brand, .sidebar-links a { padding: var(--space-2); justify-content: center; }
+  .sidebar-footer { align-items: center; padding: var(--space-3) 0 0; }
+  .tool-dots { flex-direction: column; align-items: center; }
+}
+
+/* The Mac's "Reduce motion" setting turns transitions off everywhere. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}
+
