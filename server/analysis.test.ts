@@ -84,21 +84,50 @@ describe("choosing the scope", () => {
     expect(res.json()).toMatchObject({ games: 5, toAnalyse: 2, positions: 14 });
     expect(res.json().seconds).toBeGreaterThan(0);
 
+    // Re-analysing at the same depths has nothing more to do for the games already analysed.
     const re = await post("/api/analysis/estimate", { scope: { kind: "games", count: 5 }, reanalyse: true });
-    expect(re.json()).toMatchObject({ games: 5, toAnalyse: 5, positions: 35 });
+    expect(re.json()).toMatchObject({ games: 5, toAnalyse: 2, positions: 14 });
     expect(await gameStatuses()).toMatchObject({ "1001": null, "1004": null }); // estimating starts nothing
   });
 
+  it("counts only games not yet analysed at the current depths when estimating a re-analysis", async () => {
+    await syncAndSettle(); // 3001, 2004 and 2001 analysed at depths 16/20
+    const scope = { scope: { kind: "games", count: 5 } };
+    const re = (await post("/api/analysis/estimate", { ...scope, reanalyse: true })).json();
+    expect(re).toMatchObject({ games: 5, toAnalyse: 2, positions: 14 }); // only 1004 and 1001
+
+    await h.saveSettings({ engineDepth: 18 }); // a deeper pass 1: every game needs it again
+    expect((await post("/api/analysis/estimate", { ...scope, reanalyse: true })).json()).toMatchObject({ toAnalyse: 5, positions: 35 });
+    await h.saveSettings({ engineDepth: 12 }); // shallower than what is stored: nothing to redo
+    expect((await post("/api/analysis/estimate", { ...scope, reanalyse: true })).json()).toMatchObject({ toAnalyse: 2 });
+    await h.saveSettings({ engineDepth: 16, deepDepth: 22 }); // a deeper pass 2 alone counts too
+    expect((await post("/api/analysis/estimate", { ...scope, reanalyse: true })).json()).toMatchObject({ toAnalyse: 5 });
+  });
+
+  it("re-analyses only the games not yet analysed at the current depths", async () => {
+    await syncAndSettle(); // 3001, 2004 and 2001 analysed at the current depths
+    await post("/api/analysis/pause"); // so whatever gets queued stays visible
+    await post("/api/analysis/reanalyse", { scope: { kind: "all" } });
+    expect(await gameStatuses()).toEqual({ "3001": "done", "2004": "done", "2001": "done", "1004": "queued", "1001": "queued" });
+    await post("/api/analysis/resume");
+    await h.analysisIdle();
+    expect(Object.values(await gameStatuses()).every((s) => s === "done")).toBe(true);
+  });
+
   it("doesn't learn its pace from positions answered from the cache", async () => {
-    await syncAndSettle();
+    await syncAndSettle(); // 3 games analysed; 1004 and 1001 (outside the scope) not yet
     const all = { scope: { kind: "all" } };
-    const before = (await post("/api/analysis/estimate", { ...all, reanalyse: true })).json().seconds;
+    const before = (await post("/api/analysis/estimate", all)).json();
+    expect(before).toMatchObject({ toAnalyse: 2, positions: 14 });
     // Reanalysing all 5 games (35 positions) finds every position already evaluated: no engine work at all.
     const searches = h.engines.searches.length;
     await post("/api/analysis/reanalyse", all);
     await h.analysisIdle();
     expect(h.engines.searches.length).toBe(searches);
-    expect((await post("/api/analysis/estimate", { ...all, reanalyse: true })).json().seconds).toBe(before);
+    // Forget that 1004 and 1001 were analysed, to ask the same question again: the pace must be unchanged.
+    const forget = h.db.prepare("DELETE FROM game_analysis WHERE url = ?");
+    for (const id of ["1004", "1001"]) forget.run(url(id));
+    expect((await post("/api/analysis/estimate", all)).json()).toMatchObject({ positions: 14, seconds: before.seconds });
   });
 
   it("analyses a wider scope once applied", async () => {

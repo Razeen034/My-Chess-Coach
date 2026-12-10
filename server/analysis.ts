@@ -140,12 +140,16 @@ export class AnalysisService {
     }
   }
 
-  /** What analysing a scope would cost. With `reanalyse`, games already analysed count too. */
+  /**
+   * What analysing a scope would cost. With `reanalyse`, games already analysed count too, unless they
+   * were analysed at the current depths or deeper: every position of theirs is stored at those depths,
+   * so re-analysing them takes the engine no time.
+   */
   async estimate(scope: Scope, { reanalyse = false } = {}): Promise<Estimate> {
     const player = await this.deps.player();
     const config = await this.deps.config();
     const urls = player ? this.gamesInScope(player, scope) : [];
-    const pending = reanalyse ? urls : urls.filter((u) => this.gameStatus(u) !== "done");
+    const pending = urls.filter((u) => (reanalyse ? !this.analysedAtLeast(u, config) : this.gameStatus(u) !== "done"));
     const positions = pending.reduce((sum, u) => sum + this.plies(u) + 1, 0);
     return {
       games: urls.length,
@@ -153,6 +157,18 @@ export class AnalysisService {
       positions,
       seconds: Math.round(positions * this.secondsPerPosition(config)),
     };
+  }
+
+  /** Whether a game is analysed at the given depths or deeper. */
+  private analysedAtLeast(url: string, config: AnalysisConfig): boolean {
+    const row = this.deps.db
+      .prepare("SELECT status, pass1_depth, pass2_depth FROM game_analysis WHERE url = ?")
+      .get(url) as { status: string; pass1_depth: number | null; pass2_depth: number | null } | undefined;
+    return (
+      row?.status === "done" &&
+      (row.pass1_depth ?? 0) >= config.pass1Depth &&
+      (row.pass2_depth ?? 0) >= config.pass2Depth
+    );
   }
 
   /** Makes `scope` the active scope and starts analysing it. Games outside it leave the queue; analysis is kept. */
@@ -180,7 +196,7 @@ export class AnalysisService {
     this.kick();
   }
 
-  /** Queues every game in `scope` again, to be redone at the current depths. */
+  /** Queues the games in `scope` not yet analysed at the current depths, to be (re)done at those depths. */
   async reanalyse(scope: Scope): Promise<void> {
     const player = await this.deps.player();
     if (!player) return;
@@ -188,7 +204,9 @@ export class AnalysisService {
       `INSERT INTO game_analysis (url, status) VALUES (?, 'queued')
        ON CONFLICT (url) DO UPDATE SET status = 'queued'`,
     );
-    for (const url of this.gamesInScope(player, scope)) stmt.run(url);
+    // Games already analysed at the current depths would finish at once and change nothing: leave them be.
+    const config = await this.deps.config();
+    for (const url of this.gamesInScope(player, scope)) if (!this.analysedAtLeast(url, config)) stmt.run(url);
     this.error = null;
     this.kick();
   }
