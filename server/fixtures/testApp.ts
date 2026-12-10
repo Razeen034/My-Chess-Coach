@@ -7,6 +7,7 @@ import { openDb, type Db } from "../db.ts";
 import type { ToolChecks } from "../tools.ts";
 import { fakeChessCom } from "./fakeChessCom.ts";
 import { fakeEngines } from "./fakeEngine.ts";
+import { buildBook, openingBook, type OpeningBook } from "../openings.ts";
 
 export const VALID_SETTINGS: Settings = {
   chessComUsername: "Test_Pawn",
@@ -45,6 +46,7 @@ export async function testHarness() {
   };
 
   let now = Date.UTC(2026, 11, 9);
+  let book: OpeningBook = openingBook();
   const build = () =>
     createApp({
       settings: fileSettingsStore(settingsPath),
@@ -54,6 +56,7 @@ export async function testHarness() {
       engines: engines.factory,
       liveSearchers: () => engines.live(),
       now: () => now,
+      openings: () => book,
     });
   let app = build();
 
@@ -69,6 +72,10 @@ export async function testHarness() {
     },
     settingsPath,
     db,
+    /** Empties the opening book, so scripted moves get quality labels instead of Book. */
+    withoutBook() {
+      book = buildBook([]);
+    },
     /** Moves the test clock forward. */
     advanceTime(ms: number) {
       now += ms;

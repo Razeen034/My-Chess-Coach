@@ -13,6 +13,7 @@ const VALUE: Record<string, number> = { p: 100, n: 300, b: 300, r: 500, q: 900, 
 export function fakeEngines() {
   const overrides = new Map<string, Score>();
   const bestMoves = new Map<string, string>();
+  const runnerUps = new Map<string, Score>();
   const searches: SearchRequest[] = [];
   let latencyMs = 0;
   let failWith: string | null = null;
@@ -31,10 +32,17 @@ export function fakeEngines() {
       depth,
       lines: ordered.slice(0, multiPv).map((m, i) => ({
         move: m.lan,
-        score: i === 0 ? score : "cp" in score ? { cp: score.cp - 50 * i } : score,
+        score: lineScore(fen, score, i),
         pv: [m.lan],
       })),
     };
+  };
+
+  /** Line `i`'s score: the best score, or the scripted runner-up, or 50 cp worse per line. */
+  const lineScore = (fen: string, best: Score, i: number): Score => {
+    if (i === 0) return best;
+    if (i === 1 && runnerUps.has(positionKey(fen))) return runnerUps.get(positionKey(fen))!;
+    return "cp" in best ? { cp: best.cp - 50 * i } : best;
   };
 
   const liveRequests: LiveRequest[] = [];
@@ -77,20 +85,7 @@ export function fakeEngines() {
           if (latencyMs) await new Promise((r) => setTimeout(r, latencyMs));
           if (failWith) throw new Error(failWith);
           searches.push(req);
-          const chess = new Chess(req.fen);
-          const all = chess.moves({ verbose: true });
-          const preferred = bestMoves.get(positionKey(req.fen));
-          const ordered = preferred ? [...all.filter((m) => m.lan === preferred), ...all.filter((m) => m.lan !== preferred)] : all;
-          const moves = ordered.slice(0, req.multiPv);
-          const score = overrides.get(positionKey(req.fen)) ?? { cp: material(req.fen) };
-          return {
-            depth: req.depth,
-            lines: moves.map((m, i) => ({
-              move: m.lan,
-              score: i === 0 ? score : "cp" in score ? { cp: score.cp - 50 * i } : score,
-              pv: [m.lan],
-            })),
-          };
+          return evaluate(req.fen, req.multiPv, req.depth);
         } finally {
           inFlight--;
         }
@@ -113,6 +108,12 @@ export function fakeEngines() {
       const c = new Chess();
       for (const m of moves) c.move(m);
       overrides.set(positionKey(c.fen()), score);
+    },
+    /** Sets the score of the engine's second-best line in the position reached after playing `moves`. */
+    runnerUpAfter(moves: string[], score: Score) {
+      const c = new Chess();
+      for (const m of moves) c.move(m);
+      runnerUps.set(positionKey(c.fen()), score);
     },
     /** Makes `uci` the engine's Best Move in the position reached after playing `moves`. */
     bestMoveAfter(moves: string[], uci: string) {

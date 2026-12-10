@@ -10,7 +10,7 @@ import { listGames, ratingHistory } from "./games.ts";
 import { AnalysisService, type AnalysisConfig, type Scope } from "./analysis.ts";
 import type { Engine } from "./engine.ts";
 import { buildReview } from "./review.ts";
-import { openingBook } from "./openings.ts";
+import { openingBook, type OpeningBook } from "./openings.ts";
 import { LiveService } from "./liveService.ts";
 import type { LiveSearcher } from "./live.ts";
 import { Chess } from "chess.js";
@@ -29,6 +29,8 @@ export type AppDeps = {
   liveSearchers: (stockfishPath: string) => LiveSearcher;
   /** Current time in ms; injectable for tests. */
   now?: () => number;
+  /** Opening theory for Book moves; injectable so tests can script labels on moves that would be Book. */
+  openings?: () => OpeningBook;
 };
 
 /** The local server API: the seam every feature is tested through. */
@@ -144,7 +146,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
   app.get("/api/review", async (req, reply) => {
     const url = (req.query as { url?: string }).url;
     if (!url) return reply.code(400).send({ error: "url is required." });
-    const result = buildReview(deps.db, analysis, url);
+    const result = buildReview(deps.db, analysis, url, (deps.openings ?? openingBook)());
     if (!result) return reply.code(404).send({ error: "No Imported Game with that URL." });
     return result;
   });

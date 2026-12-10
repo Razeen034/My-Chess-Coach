@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
-import { ReviewView, formatScore, nextError, previousError, whiteWin } from "./GameReview.tsx";
+import { ReviewView, formatScore, labelCounts, nextError, previousError, whiteWin } from "./GameReview.tsx";
 import type { GameReview } from "../../server/review.ts";
 
 const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -23,8 +23,8 @@ const review: GameReview = {
   startWhiteScore: { cp: 0 },
   startWhiteWin: 50,
   moves: [
-    { ply: 1, moveNumber: 1, colour: "white", byPlayer: true, san: "e4", uci: "e2e4", fenBefore: start, fenAfter: afterE4, label: "Best", expectedPointsBefore: 0.5, expectedPointsAfter: 0.5, expectedPointsLost: 0, bestMove: null, whiteScoreAfter: { cp: 0 }, whiteWinAfter: 50, book: true, opening: { eco: "C20", name: "King's Pawn Game" } },
-    { ply: 2, moveNumber: 1, colour: "black", byPlayer: false, san: "e5", uci: "e7e5", fenBefore: afterE4, fenAfter: afterE5, label: "Good", expectedPointsBefore: 0.5, expectedPointsAfter: 0.47, expectedPointsLost: 0.03, bestMove: null, whiteScoreAfter: { cp: 33 }, whiteWinAfter: 53, book: true, opening: { eco: "C20", name: "King's Pawn Game" } },
+    { ply: 1, moveNumber: 1, colour: "white", byPlayer: true, san: "e4", uci: "e2e4", fenBefore: start, fenAfter: afterE4, label: "Book", expectedPointsBefore: 0.5, expectedPointsAfter: 0.5, expectedPointsLost: 0, bestMove: null, whiteScoreAfter: { cp: 0 }, whiteWinAfter: 50, book: true, opening: { eco: "C20", name: "King's Pawn Game" } },
+    { ply: 2, moveNumber: 1, colour: "black", byPlayer: false, san: "e5", uci: "e7e5", fenBefore: afterE4, fenAfter: afterE5, label: "Book", expectedPointsBefore: 0.5, expectedPointsAfter: 0.47, expectedPointsLost: 0.03, bestMove: null, whiteScoreAfter: { cp: 33 }, whiteWinAfter: 53, book: true, opening: { eco: "C20", name: "King's Pawn Game" } },
     { ply: 3, moveNumber: 2, colour: "white", byPlayer: true, san: "Qh5", uci: "d1h5", fenBefore: afterE5, fenAfter: afterQh5, label: "Mistake", expectedPointsBefore: 0.53, expectedPointsAfter: 0.41, expectedPointsLost: 0.12, bestMove: { uci: "g1f3", san: "Nf3" }, whiteScoreAfter: { cp: -98 }, whiteWinAfter: 41, book: false, opening: null },
   ],
   playerErrors: [3],
@@ -43,6 +43,13 @@ describe("error navigation", () => {
   });
 });
 
+describe("label counts", () => {
+  it("counts each side's moves by label, Book included", () => {
+    expect(labelCounts(review.moves, true)).toMatchObject({ Book: 1, Best: 0, Mistake: 1, Brilliant: 0 });
+    expect(labelCounts(review.moves, false)).toMatchObject({ Book: 1, Good: 0 });
+  });
+});
+
 describe("ReviewView (smoke)", () => {
   it("renders the game, the move list and the label counts", () => {
     const html = renderToString(<ReviewView review={review} liveEnabled={false} />).replaceAll("<!-- -->", "");
@@ -53,6 +60,13 @@ describe("ReviewView (smoke)", () => {
     expect(html).toContain("Engine&#x27;s best move"); // the colour legend
     expect(html).toContain("King&#x27;s Pawn Game"); // opening name in the header
     expect(html).toContain("left opening theory at move 2. Qh5");
+    expect(html).toContain("rook_raider&#x27;s moves"); // the opponent's counts too
+  });
+
+  it("shows a Book move as Book, with its opening", () => {
+    const html = renderToString(<ReviewView review={review} initialPly={0} liveEnabled={false} />).replaceAll("<!-- -->", "");
+    expect(html).toMatch(/You played<\/span> <strong>1\. e4<\/strong> <span class="badge book">📖 Book<\/span>/);
+    expect(html).toContain("King&#x27;s Pawn Game");
   });
 
   it("at the Player's error, shows its label, Expected Points and the Best Move", () => {

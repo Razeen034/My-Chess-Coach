@@ -1,10 +1,11 @@
-import { Chess } from "chess.js";
+import { Chess, type Square } from "chess.js";
 import type { Db } from "./db.ts";
 import type { AnalysisService, GameAnalysisStatus } from "./analysis.ts";
 import type { Evaluation, Score } from "./engine.ts";
 import { gamePositions, winChance, type GamePosition } from "./positions.ts";
-import { ERROR_LABELS, expectedPoints, flip, labelFor, type Label } from "./classify.ts";
-import { openingBook, type Opening } from "./openings.ts";
+import { ERROR_LABELS, expectedPoints, finalLabel, flip, labelFor, type Label } from "./classify.ts";
+import { materialGivenUp } from "./sacrifice.ts";
+import type { Opening, OpeningBook } from "./openings.ts";
 
 export type ReviewedMove = {
   /** 1-based half-move number. */
@@ -18,6 +19,7 @@ export type ReviewedMove = {
   uci: string;
   fenBefore: string;
   fenAfter: string;
+  /** Book for moves still in opening theory (as on Chess.com, instead of a quality label). */
   label: Label;
   /** The mover's Expected Points before and after the move, and the difference (≥ 0). */
   expectedPointsBefore: number;
@@ -25,10 +27,7 @@ export type ReviewedMove = {
   expectedPointsLost: number;
   /** The engine's Best Move from the position before; present only on the Player's errors. */
   bestMove: { uci: string; san: string } | null;
-  /**
-   * A Book move: still following opening theory (every move so far, including this one, is in the book).
-   * Shown alongside the quality label, never instead of it.
-   */
+  /** A Book move: still following opening theory (every move so far, including this one, is in the book). */
   book: boolean;
   /** On Book moves, the opening reached so far (the latest named line along the game). */
   opening: Opening | null;
@@ -67,7 +66,7 @@ export type ReviewResult =
   | { ready: false; analysis: GameAnalysisStatus };
 
 /** Builds the Game Review of an analysed Imported Game from the stored analysis. */
-export function buildReview(db: Db, analysis: AnalysisService, url: string): ReviewResult | null {
+export function buildReview(db: Db, analysis: AnalysisService, url: string, book: OpeningBook): ReviewResult | null {
   const row = db
     .prepare(
       `SELECT url, end_time, colour, opponent, player_rating, opponent_rating, result, time_control, pgn
@@ -96,10 +95,10 @@ export function buildReview(db: Db, analysis: AnalysisService, url: string): Rev
   } as Record<"white" | "black", number>;
 
   const moves: ReviewedMove[] = [];
-  const book = openingBook();
   let inBook = true;
   let opening: Opening | null = null;
   let leftBookAt: number | null = null;
+  let previousLabel: Label | null = null;
   for (let i = 0; i + 1 < positions.length; i++) {
     const before = positions[i]!;
     const after = positions[i + 1]!;
@@ -114,9 +113,28 @@ export function buildReview(db: Db, analysis: AnalysisService, url: string): Rev
     const playedBest = before.played === best.move;
     const afterScore = scoreToMove(after, evals);
     const whiteAfter = colour === "white" ? flip(afterScore) : afterScore;
-    const label = labelFor(lost, playedBest);
-    const byPlayer = colour === playerColour;
+    const core = labelFor(lost, playedBest);
     const isBook = inBook && book.isBook(after.key);
+    const label: Label = isBook ? "Book" : finalLabel({
+      rating,
+      base: core,
+      expectedPointsBefore: epBefore,
+      expectedPointsAfter: epAfter,
+      expectedPointsLost: lost,
+      engineWinBefore: winChance(best.score),
+      runnerUpLost: runnerUpLost(analysis, before, rating),
+      opponentMove: previousLabel
+        ? {
+            label: previousLabel,
+            moverExpectedPointsBefore: expectedPoints(flip(evals.get(positions[i - 1]!.key)!.lines[0]!.score), rating),
+          }
+        : null,
+      // Only a good move can be Brilliant, so the exchange search runs for those alone.
+      materialGivenUp: ERROR_LABELS.has(core) ? 0 : materialGivenUp(before.fen, before.played!),
+      recapture: i > 0 && isRecapture(positions[i - 1]!, before),
+    });
+    previousLabel = label;
+    const byPlayer = colour === playerColour;
     if (isBook) opening = book.nameAt(after.key) ?? opening;
     else if (inBook) {
       inBook = false;
@@ -165,6 +183,25 @@ export function buildReview(db: Db, analysis: AnalysisService, url: string): Rev
       playerErrors: moves.filter((m) => m.byPlayer && ERROR_LABELS.has(m.label)).map((m) => m.ply),
     },
   };
+}
+
+/**
+ * Expected Points the engine's second-best move would lose, when the move played was the engine's top
+ * move and a second line is stored (deep checks around errors, and positions opened in Game Review).
+ */
+function runnerUpLost(analysis: AnalysisService, p: GamePosition, rating: number): number | null {
+  const ev = analysis.cached(p.key, 2, 0);
+  const [top, second] = ev?.lines ?? [];
+  if (!top || !second || top.move !== p.played) return null;
+  return Math.max(0, expectedPoints(top.score, rating) - expectedPoints(second.score, rating));
+}
+
+/** Whether the move played from `p` captures on the square where the move before it (from `prev`) captured. */
+function isRecapture(prev: GamePosition, p: GamePosition): boolean {
+  const square = prev.played!.slice(2, 4);
+  if (p.played!.slice(2, 4) !== square) return false;
+  // The previous move captured if its target square was occupied before it.
+  return Boolean(new Chess(prev.fen).get(square as Square));
 }
 
 /** The side to move's score in a position; terminal positions need no engine. */

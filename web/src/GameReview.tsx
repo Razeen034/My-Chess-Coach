@@ -8,15 +8,27 @@ import { expectedPoints, flip, labelFor, ERROR_LABELS, type Label } from "../../
 import { cachedView, useLive } from "./live.ts";
 import { ENGINE_COLOR, GOOD_MOVE_COLOR, LABEL_COLOR, withAlpha } from "./colors.ts";
 
-const LABEL_ORDER: Label[] = ["Best", "Excellent", "Good", "Inaccuracy", "Mistake", "Blunder"];
+/** The labels in Chess.com's summary order. */
+const LABEL_ORDER: Label[] = ["Brilliant", "Great", "Best", "Excellent", "Good", "Book", "Inaccuracy", "Mistake", "Miss", "Blunder"];
+
+/** One side's moves by label, for the summary. */
+export function labelCounts(moves: ReviewedMove[], byPlayer: boolean): Record<Label, number> {
+  const counts = Object.fromEntries(LABEL_ORDER.map((l) => [l, 0])) as Record<Label, number>;
+  for (const m of moves) if (m.byPlayer === byPlayer) counts[m.label]++;
+  return counts;
+}
 
 /** Chess.com-style marks shown beside each label. */
 export const LABEL_SYMBOL: Record<Label, string> = {
+  Brilliant: "!!",
+  Great: "!",
   Best: "★",
-  Excellent: "!",
+  Excellent: "👍",
   Good: "✓",
+  Book: "📖",
   Inaccuracy: "?!",
   Mistake: "?",
+  Miss: "✗",
   Blunder: "??",
 };
 
@@ -205,8 +217,10 @@ export function ReviewView({ review, initialPly = 0, liveEnabled = true }: { rev
     e.preventDefault();
   };
 
-  const counts = Object.fromEntries(LABEL_ORDER.map((l) => [l, 0])) as Record<Label, number>;
-  for (const m of moves) if (m.byPlayer) counts[m.label]++;
+  const sides = [
+    { who: "Your moves", counts: labelCounts(moves, true) },
+    { who: `${game.opponent}'s moves`, counts: labelCounts(moves, false) },
+  ];
 
   // Board decorations: the last move faintly; arrows for the move played next (in its label's colour)
   // and the engine's best move (blue).
@@ -257,16 +271,32 @@ export function ReviewView({ review, initialPly = 0, liveEnabled = true }: { rev
             )}
           </p>
         )}
-        <ul className="label-counts" aria-label="Your moves by label">
-          {LABEL_ORDER.map((l) => (
-            <li key={l}>
-              <span className={`badge ${l.toLowerCase()}`}>
-                {LABEL_SYMBOL[l]} {l}
-              </span>{" "}
-              {counts[l]}
-            </li>
-          ))}
-        </ul>
+        <table className="label-counts">
+          <thead>
+            <tr>
+              <th />
+              {LABEL_ORDER.map((l) => (
+                <th key={l} scope="col">
+                  <span className={`badge ${l.toLowerCase()}`}>
+                    {LABEL_SYMBOL[l]} {l}
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {sides.map(({ who, counts }) => (
+              <tr key={who}>
+                <th scope="row">{who}</th>
+                {LABEL_ORDER.map((l) => (
+                  <td key={l} className={counts[l] === 0 ? "zero" : undefined}>
+                    {counts[l]}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </header>
 
       <div className="review-body">
@@ -393,17 +423,26 @@ export function Legend() {
         {swatch(ENGINE_COLOR)}
         <strong>Engine's best move</strong>
       </span>
-      <span className="item">
-        {swatch(GOOD_MOVE_COLOR)}
-        Good move played <span className="hint">(★ Best · ! Excellent · ✓ Good)</span>
-      </span>
-      {(["Inaccuracy", "Mistake", "Blunder"] as const).map((l) => (
+      {(["Brilliant", "Great"] as const).map((l) => (
         <span key={l} className="item">
           {swatch(LABEL_COLOR[l])}
           {LABEL_SYMBOL[l]} {l}
         </span>
       ))}
-      <span className="item">📖 Book: opening theory</span>
+      <span className="item">
+        {swatch(GOOD_MOVE_COLOR)}
+        Good move played <span className="hint">(★ Best · 👍 Excellent · ✓ Good)</span>
+      </span>
+      {(["Inaccuracy", "Mistake", "Miss", "Blunder"] as const).map((l) => (
+        <span key={l} className="item">
+          {swatch(LABEL_COLOR[l])}
+          {LABEL_SYMBOL[l]} {l}
+        </span>
+      ))}
+      <span className="item">
+        {swatch(LABEL_COLOR.Book)}
+        {LABEL_SYMBOL.Book} Book <span className="hint">(opening theory)</span>
+      </span>
     </div>
   );
 }
@@ -441,11 +480,7 @@ function MoveDetail({
         {who} win chance: <strong>{Math.round(before)}%</strong> → <strong>{Math.round(after)}%</strong>
         {after < before - 0.5 && <span className="hint"> (−{Math.round(before - after)})</span>}
       </p>
-      {move.book && move.opening && (
-        <p className="book-note">
-          <span className="book-tag">📖 Book</span> {move.opening.name}
-        </p>
-      )}
+      {move.book && move.opening && <p className="book-note">{move.opening.name}</p>}
       {leftBook !== undefined && (
         <p className="book-note hint">Left opening theory here{leftBook ? ` (after ${leftBook.name})` : ""}.</p>
       )}
@@ -581,15 +616,8 @@ function MoveList({ moves, ply, onSelect }: { moves: ReviewedMove[]; ply: number
   const cell = (m?: ReviewedMove) =>
     m ? (
       <button type="button" className={`move ${m.ply === ply ? "current" : ""} ${m.byPlayer ? "mine" : ""}`} onClick={() => onSelect(m.ply)}>
-        <span className="san">
-          {m.san}
-          {m.book && (
-            <span className="book-icon" title={m.opening ? `Book: ${m.opening.name}` : "Book"} aria-label="Book">
-              📖
-            </span>
-          )}
-        </span>
-        <span className={`tag ${m.label.toLowerCase()}`}>
+        <span className="san">{m.san}</span>
+        <span className={`tag ${m.label.toLowerCase()}`} title={m.opening ? m.opening.name : undefined}>
           <span aria-hidden>{LABEL_SYMBOL[m.label]}</span> {m.label}
         </span>
       </button>

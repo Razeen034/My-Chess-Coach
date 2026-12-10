@@ -14,7 +14,7 @@ _Avoid_: Match, PGN, record
 
 ### Judging moves
 
-Move labels follow Chess.com's Game Review exactly. No labels of our own.
+Move labels follow Chess.com's Game Review exactly. No labels of our own. **Brilliant** and **Great** are judged more leniently for lower-rated players, as on Chess.com.
 
 **Expected Points**:
 A player's chance of scoring in a position, from 1.00 (always winning) to 0.00 (always losing), worked out from the engine evaluation and the player's rating. A move is labelled by how many **Expected Points** it loses.
@@ -25,10 +25,10 @@ The move the engine would play; loses no **Expected Points**.
 _Avoid_: Top move, engine move, correct move
 
 **Brilliant**:
-A good piece sacrifice that is the **Best Move** or nearly so.
+A good piece sacrifice: the **Best Move** or nearly so, giving up at least a piece's worth of material net, leaving the mover level or better, and not played from an already completely winning position.
 
 **Great**:
-The only good move in a position, or one critical to the game's outcome.
+The only good move in a position (every other move loses significant **Expected Points**), or the **Best Move** turning a position the mover was losing into equal or better after the opponent's error.
 
 **Excellent**:
 Almost as good as the **Best Move**.
@@ -49,7 +49,7 @@ A move that loses a noticeable amount of **Expected Points**.
 A move that loses a large share of **Expected Points**; the worst label.
 
 **Miss**:
-A move that fails to take advantage of the opponent's **Inaccuracy**, **Mistake** or **Blunder**.
+A move that fails to take advantage of the opponent's **Inaccuracy**, **Mistake** or **Blunder**: it gives back at least half of what that error handed over, without ending up worse off than before it (that would be a plain error).
 
 ### Coaching modes
 
