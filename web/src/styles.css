@@ -245,10 +245,13 @@ button.with-icon svg { width: var(--space-4); height: var(--space-4); }
 .scope-picker { display: flex; flex-direction: column; gap: var(--space-3); }
 /* A segmented control: one row of joined buttons, the checked one filled. */
 .segmented { display: inline-flex; align-self: flex-start; flex-wrap: wrap; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
-.segmented button { background: transparent; color: var(--text); font-weight: 600; border-radius: 0; padding: var(--space-2) var(--space-3-5); transition: background var(--motion); }
+.segmented button { background: transparent; color: var(--text); font-weight: 500; border-radius: 0; padding: var(--space-2) var(--space-3-5); transition: background var(--motion); }
+/* Inside the clipped row, the focus ring is drawn inside the button so it isn't cut off. */
+.segmented button:focus-visible { outline-offset: -3px; }
 .segmented button + button { border-left: 1px solid var(--border); }
 .segmented button:hover { background: var(--surface-2); }
-.segmented button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
+/* The pressed one is filled and bold, not only a different colour. */
+.segmented button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .scope-options { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; min-height: var(--space-10); }
 .scope-options .hint { margin: 0; align-self: center; }
 .analysis-scope .estimate .actions { margin: var(--space-2) 0 var(--space-3); }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { AnalysisStatus } from "../../server/analysis.ts";
-import { AnalyseButton, ProgressCard, ScopePicker, draftFromScope, scopeFromDraft, type ScopeDraft } from "./Analysis.tsx";
+import { ProgressCard, ScopePicker, WorkButton, draftFromScope, incompleteReason, scopeFromDraft, type ScopeDraft } from "./Analysis.tsx";
 
 const html = (el: React.ReactElement) => renderToString(el).replaceAll("<!-- -->", "");
 const idle: AnalysisStatus = {
@@ -43,34 +43,44 @@ describe("the scope picker's selection", () => {
 
 describe("ProgressCard", () => {
   it("shows a run's progress with time left and a Pause button", () => {
-    const out = html(<ProgressCard status={{ ...idle, running: true, done: 12, total: 40, secondsLeft: 480 }} busy={false} onAct={noop} />);
-    expect(out).toContain("Analysing · 12 of 40 games done"); // finished games, as the sidebar counts them
-    expect(out).toContain("about 8 min left");
+    const out = html(<ProgressCard status={{ ...idle, running: true, done: 12, total: 40, secondsLeft: 480 }} busy={null} onAct={noop} />);
+    expect(out).toContain("Analysing 12/40 · about 8 min left"); // the sidebar's own words
     expect(out).toMatch(/role="progressbar"[^>]*aria-valuenow="30"/);
     expect(out).toMatch(/<button[^>]*>.*Pause<\/button>/);
   });
 
   it("shows a paused run with a Resume button", () => {
-    const out = html(<ProgressCard status={{ ...idle, running: true, paused: true, done: 12, total: 40 }} busy={false} onAct={noop} />);
-    expect(out).toContain("Paused · 12 of 40 games done");
+    const out = html(<ProgressCard status={{ ...idle, running: true, paused: true, done: 12, total: 40, analysedInScope: 100 }} busy={null} onAct={noop} />);
+    expect(out).toContain("Paused · 100/164 analysed");
     expect(out).toMatch(/<button[^>]*>.*Resume<\/button>/);
   });
 
   it("says when everything in the scope is analysed", () => {
-    const out = html(<ProgressCard status={idle} busy={false} onAct={noop} />);
-    expect(out).toContain("All 164 games from the last 30 days are analysed");
+    const out = html(<ProgressCard status={idle} busy={null} onAct={noop} />);
+    expect(out).toContain("All 164 games analysed");
+    expect(out).toContain("Covering the last 30 days.");
     expect(out).not.toContain("Pause");
   });
 
   it("says when analysis is paused with nothing running, so new games wait, and offers Resume", () => {
-    const out = html(<ProgressCard status={{ ...idle, paused: true }} busy={false} onAct={noop} />);
+    const out = html(<ProgressCard status={{ ...idle, paused: true }} busy={null} onAct={noop} />);
     expect(out).toContain("Analysis is paused");
     expect(out).not.toContain("New games are analysed automatically");
     expect(out).toMatch(/<button[^>]*>.*Resume<\/button>/);
   });
 
+  it("says when it's on hold for a review, as the sidebar does", () => {
+    const out = html(<ProgressCard status={{ ...idle, running: true, heldForReview: true, done: 3, total: 9 }} busy={null} onAct={noop} />);
+    expect(out).toContain("On hold while you review");
+  });
+
+  it("spins the button whose action is running, and stops a second click", () => {
+    const out = html(<ProgressCard status={{ ...idle, running: true, done: 12, total: 40 }} busy="pause" onAct={noop} />);
+    expect(out).toMatch(/<button[^>]*disabled=""[^>]*><svg[^>]*class="[^"]*\bspinner\b/);
+  });
+
   it("shows why analysis stopped, with a way to try again", () => {
-    const out = html(<ProgressCard status={{ ...idle, error: "Stockfish not found" }} busy={false} onAct={noop} />);
+    const out = html(<ProgressCard status={{ ...idle, error: "Stockfish not found" }} busy={null} onAct={noop} />);
     expect(out).toContain("Analysis stopped: Stockfish not found");
     expect(out).toContain("Try again");
   });
@@ -79,11 +89,16 @@ describe("ProgressCard", () => {
 describe("ScopePicker", () => {
   const draft: ScopeDraft = { kind: "games", days: 30, count: 100, from: undefined, to: undefined };
 
-  it("is a segmented control of the four kinds of selection, the current one checked", () => {
+  it("is a segmented row of toggle buttons for the four kinds of selection, the current one pressed", () => {
     const out = html(<ScopePicker draft={draft} onChange={noop} />);
-    expect(out).toMatch(/role="radiogroup" aria-label="Which games"/);
+    expect(out).toMatch(/class="segmented" role="group" aria-label="Which games"/);
     for (const label of ["Last N days", "Last N games", "Date range", "All games"]) expect(out).toContain(`>${label}</button>`);
-    expect(out).toMatch(/<button[^>]*role="radio"[^>]*aria-checked="true"[^>]*>Last N games<\/button>/);
+    expect(out).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Last N games<\/button>/);
+  });
+
+  it("keeps a saved day count that isn't one of the choices selectable", () => {
+    const out = html(<ScopePicker draft={{ ...draft, kind: "days", days: 45 }} onChange={noop} />);
+    expect(out).toMatch(/<button[^>]*aria-pressed="true"[^>]*>45 days<\/button>/);
   });
 
   it("offers the choices of the selected kind", () => {
@@ -97,10 +112,19 @@ describe("ScopePicker", () => {
   });
 });
 
-describe("AnalyseButton", () => {
-  it("is the screen's one main button, with a spinner while it works", () => {
-    expect(html(<AnalyseButton busy={false} onClick={noop} label="Analyse these games" />)).toMatch(/<button type="button" class="with-icon">Analyse these games<\/button>/);
-    const busy = html(<AnalyseButton busy onClick={noop} label="Analyse these games" />);
+describe("incomplete selections", () => {
+  it("say why there's no estimate yet", () => {
+    const base: ScopeDraft = { kind: "games", days: 30, count: 0, from: undefined, to: undefined };
+    expect(incompleteReason(base)).toBe("Choose how many games.");
+    expect(incompleteReason({ ...base, kind: "range", from: 300, to: 200 })).toBe("The end date is before the start date.");
+    expect(incompleteReason({ ...base, count: 5 })).toBeNull();
+  });
+});
+
+describe("WorkButton", () => {
+  it("shows a spinner and refuses clicks while its action runs", () => {
+    expect(html(<WorkButton working={false} disabled={false} onClick={noop}>Analyse these games</WorkButton>)).toMatch(/<button type="button" class="with-icon">Analyse these games<\/button>/);
+    const busy = html(<WorkButton working disabled onClick={noop}>Analyse these games</WorkButton>);
     expect(busy).toMatch(/<svg[^>]*class="[^"]*\bspinner\b/);
     expect(busy).toMatch(/disabled=""/);
   });
