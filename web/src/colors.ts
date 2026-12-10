@@ -40,6 +40,16 @@ export const LABEL_COLOR: Record<Label, string> = {
   Blunder: "#a8101c",
 };
 
+/**
+ * The lettered result squares in the games list (W, L, D). White letters on each are at least 5:1. Against the
+ * dark surface the squares themselves are about 3:1; the letter, not the colour, carries the result.
+ */
+export const RESULT_COLOR: Record<"win" | "loss" | "draw", string> = {
+  win: "#2e7d32",
+  loss: "#c62828",
+  draw: "#6b6a66",
+};
+
 const WHITE = "#ffffff";
 const INK = "#1d1c1a";
 
@@ -50,6 +60,10 @@ export function colorTokens(): Record<string, string> {
     const key = label.toLowerCase();
     tokens[`--label-${key}`] = LABEL_COLOR[label];
     tokens[`--on-label-${key}`] = textOn(LABEL_COLOR[label]);
+  }
+  for (const [result, colour] of Object.entries(RESULT_COLOR)) {
+    tokens[`--result-${result}`] = colour;
+    tokens[`--on-result-${result}`] = textOn(colour);
   }
   return tokens;
 }

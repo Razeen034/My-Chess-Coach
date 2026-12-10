@@ -84,8 +84,6 @@ export type GameListSummary = {
   misses: number;
   accuracy: number | null;
   chessComAccuracy: number | null;
-  /** The deepest named opening the game reached while in Book; null if it never was. */
-  opening: string | null;
 };
 
 export type ReviewResult =
@@ -255,7 +253,6 @@ export function listSummary(review: GameReview): GameListSummary {
     misses: counts.player.Miss,
     accuracy: accuracy[side],
     chessComAccuracy: chessComAccuracy?.[side] ?? null,
-    opening: review.opening?.name ?? null,
   };
 }
 
@@ -298,4 +295,4 @@ function sanOf(fen: string, uci: string): string {
 }
 
 const round = (x: number) => Math.round(x * 10_000) / 10_000;
-const cutToTenth = (x: number) => Math.floor(x * 10 + 1e-9) / 10;
+export const cutToTenth = (x: number) => Math.floor(x * 10 + 1e-9) / 10;

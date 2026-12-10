@@ -75,12 +75,21 @@ describe("Game list", () => {
     expect(notAnalysed.summary).toBeNull();
   });
 
-  it("names the opening an analysed game reached, or none when it never was in the book", async () => {
+  it("names each game's opening from its moves, analysed or not, or none when it never was in the book", async () => {
     await syncAndSettle();
-    const opening = async () => (await games()).find((g: { url: string }) => g.url === url("2004")).summary.opening;
-    expect(await opening()).toBeNull(); // the book is emptied for these tests
+    const opening = async (id: string) => (await games()).find((g: { url: string }) => g.url === url(id)).opening;
+    expect(await opening("2004")).toBeNull(); // the book is emptied for these tests
     h.withBook();
-    expect(await opening()).toMatch(/^Italian Game/); // 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5
+    expect(await opening("2004")).toMatch(/^Italian Game/); // 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5, analysed
+    expect(await opening("1001")).toMatch(/^Italian Game/); // the same moves, outside the analysis scope
+  });
+
+  it("gives every game the Player's Chess.com accuracy when Chess.com has one, analysed or not", async () => {
+    await syncAndSettle();
+    const g = (await games()).find((x: { url: string }) => x.url === url("1001")); // not analysed
+    expect(g.summary).toBeNull();
+    expect(g.chessComAccuracy).toBe(78.4); // the Player was White
+    expect((await games()).find((x: { url: string }) => x.url === url("2004")).chessComAccuracy).toBeNull();
   });
 
   it("includes the Player's Chess.com accuracy, from the Player's side", async () => {

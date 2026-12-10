@@ -21,12 +21,6 @@
   --bad: #b3261e;
   --focus: #2563c9;
 
-  /* Game results: the lettered squares in the games list (white letters, at least 5:1). */
-  --result-win: #2e7d32;
-  --result-loss: #c62828;
-  --result-draw: #6b6a66;
-  --on-result: var(--white);
-
   /* Charts */
   --series: #4a7c26;
   --grid: #e9e7e1;
@@ -148,13 +142,19 @@ table.games { width: 100%; border-collapse: collapse; margin-top: var(--space-3)
 .game-row { cursor: pointer; transition: background var(--motion); }
 .game-row:hover, .game-row:focus-within { background: var(--surface-2); }
 .col-result { width: 1%; }
-.result-square { display: inline-grid; place-items: center; width: var(--space-6); height: var(--space-6); border-radius: var(--radius-xs); font-weight: 800; font-size: var(--text-sm); color: var(--on-result); }
-.result-square.win { background: var(--result-win); }
-.result-square.loss { background: var(--result-loss); }
-.result-square.draw { background: var(--result-draw); }
+.result-square { display: inline-grid; place-items: center; width: var(--space-6); height: var(--space-6); border-radius: var(--radius-xs); font-weight: 800; font-size: var(--text-sm); }
+.result-square.win { background: var(--result-win); color: var(--on-result-win); }
+.result-square.loss { background: var(--result-loss); color: var(--on-result-loss); }
+.result-square.draw { background: var(--result-draw); color: var(--on-result-draw); }
 .players { display: flex; flex-direction: column; gap: var(--space-0-5); }
 .player { display: flex; align-items: center; gap: var(--space-1-5); white-space: nowrap; }
-.player .rating, .games .rating { color: var(--muted); font-variant-numeric: tabular-nums; }
+.games .rating { color: var(--muted); font-variant-numeric: tabular-nums; }
+.games a.opponent { color: var(--text); font-weight: 600; text-decoration: none; }
+.games a.opponent:hover { text-decoration: underline; }
+.chesscom-link { display: inline-flex; margin-left: var(--space-1); color: var(--muted); vertical-align: middle; }
+.chesscom-link:hover { color: var(--text); }
+.chesscom-link svg { width: var(--space-3); height: var(--space-3); }
+.status-row td { padding: 0; border: none; }
 .piece { display: inline-block; width: 12px; height: 12px; border-radius: var(--radius-xs); border: 1px solid var(--muted); flex: none; }
 .piece.white { background: var(--piece-white); }
 .piece.black { background: var(--piece-black); }
@@ -166,9 +166,11 @@ table.games { width: 100%; border-collapse: collapse; margin-top: var(--space-3)
 .analysis-state { color: var(--muted); font-size: var(--text-sm); }
 .analysis-state.analysing { color: var(--link); font-weight: 600; }
 .games td.date .hint { display: block; font-size: var(--text-xs); }
-/* A narrower window drops the opening, then Chess.com's accuracy. */
-@media (max-width: 1100px) { .col-opening { display: none; } }
-@media (max-width: 960px) { .games td.accuracy .chesscom { display: none; } }
+/* A narrower card drops the opening, then Chess.com's accuracy (measured on the card, so the sidebar's
+   width doesn't matter). */
+.games-card { container-type: inline-size; }
+@container (max-width: 720px) { .col-opening { display: none; } }
+@container (max-width: 560px) { .games td.accuracy .chesscom { display: none; } }
 
 /* Loading: grey shapes where the rows will be. */
 .placeholder { display: block; height: var(--space-3); width: 5em; margin: var(--space-0-5) 0; border-radius: var(--radius-xs); background: var(--surface-2); animation: placeholder-pulse 1.4s ease-in-out infinite; }
@@ -240,11 +242,9 @@ button.with-icon svg { width: var(--space-4); height: var(--space-4); }
 .status.analysing { color: var(--link); }
 .status.queued, .status.failed { color: var(--muted); }
 .link-button { background: none; border: none; padding: 0; color: var(--link); font-weight: 600; font-size: var(--text-sm); cursor: pointer; text-decoration: underline; }
-.link-button.opponent { color: var(--text); text-decoration: none; font-weight: 500; font-size: inherit; }
-.link-button.opponent:hover { text-decoration: underline; }
 
 /* Game Review */
-.review-page { max-width: 1060px; }
+.review-page, .page.wide { max-width: 1060px; }
 .back { margin-bottom: var(--space-3-5); }
 .review { outline: none; }
 .review-head h2 { margin: 0 0 var(--space-1); font-size: var(--text-xl); }
@@ -278,12 +278,12 @@ button.with-icon svg { width: var(--space-4); height: var(--space-4); }
 .explore-line { font-weight: 600; word-break: break-word; }
 
 /* Label badges and tags: colours from colors.ts, one line per label */
-.badge.brilliant, .tag.brilliant, .pill.brilliant { --label: var(--label-brilliant); --on-label: var(--on-label-brilliant); }
-.badge.great, .tag.great, .pill.great { --label: var(--label-great); --on-label: var(--on-label-great); }
-.badge.best, .tag.best, .pill.best { --label: var(--label-best); --on-label: var(--on-label-best); }
-.badge.excellent, .tag.excellent, .pill.excellent { --label: var(--label-excellent); --on-label: var(--on-label-excellent); }
-.badge.good, .tag.good, .pill.good { --label: var(--label-good); --on-label: var(--on-label-good); }
-.badge.inaccuracy, .tag.inaccuracy, .pill.inaccuracy { --label: var(--label-inaccuracy); --on-label: var(--on-label-inaccuracy); }
+.badge.brilliant, .tag.brilliant { --label: var(--label-brilliant); --on-label: var(--on-label-brilliant); }
+.badge.great, .tag.great { --label: var(--label-great); --on-label: var(--on-label-great); }
+.badge.best, .tag.best { --label: var(--label-best); --on-label: var(--on-label-best); }
+.badge.excellent, .tag.excellent { --label: var(--label-excellent); --on-label: var(--on-label-excellent); }
+.badge.good, .tag.good { --label: var(--label-good); --on-label: var(--on-label-good); }
+.badge.inaccuracy, .tag.inaccuracy { --label: var(--label-inaccuracy); --on-label: var(--on-label-inaccuracy); }
 .badge.mistake, .tag.mistake, .pill.mistake { --label: var(--label-mistake); --on-label: var(--on-label-mistake); }
 .badge.miss, .tag.miss, .pill.miss { --label: var(--label-miss); --on-label: var(--on-label-miss); }
 .badge.blunder, .tag.blunder, .pill.blunder { --label: var(--label-blunder); --on-label: var(--on-label-blunder); }
