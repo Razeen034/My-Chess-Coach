@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Chessboard, defaultArrowOptions } from "react-chessboard";
+import { ChartColumn, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, type LucideIcon } from "lucide-react";
 import { Chess, type Square } from "chess.js";
 import type { GameReview as Review, ReviewResult, ReviewedMove } from "../../server/review.ts";
 import type { LiveView } from "../../server/liveService.ts";
@@ -115,7 +116,7 @@ export function GameReview({
         ← Games
       </button>
       {error && <p className="error">{error}</p>}
-      {!error && !result && <p className="hint">Loading…</p>}
+      {!error && !result && <ReviewPlaceholder />}
       {result && !result.ready && (
         <section className="card">
           <h2>Game Review</h2>
@@ -147,6 +148,7 @@ export function ReviewView({
   onPlyChange?: (ply: number) => void;
 }) {
   const [ply, setPly] = useState(Math.min(initialPly, review.moves.length));
+  const [summary, setSummary] = useState<SummaryState>("auto");
   // A new move in the address (typed, or a bookmark of this game) moves the board there too.
   useEffect(() => {
     setPly(Math.min(initialPly, review.moves.length));
@@ -160,6 +162,14 @@ export function ReviewView({
   const { game, moves, playerErrors } = review;
 
   const exploring = explored.length > 0;
+  const summaryOpen = summaryShown(summary, ply, exploring);
+  // Any move, however it was reached (keys, buttons, the board, the address), puts the card back to its
+  // usual rule: shown at the start of the game, hidden elsewhere.
+  const shownPly = useRef(ply);
+  useEffect(() => {
+    if (shownPly.current !== ply) setSummary("auto");
+    shownPly.current = ply;
+  }, [ply]);
   const gameFen = ply > 0 ? moves[ply - 1]!.fenAfter : review.startFen;
   const boardFen = exploring ? explored.at(-1)!.fenAfter : gameFen;
   // The board shows a decision point: `ply` moves played, and the move the game played next from here.
@@ -245,13 +255,6 @@ export function ReviewView({
     e.preventDefault();
   };
 
-  const { summary } = review;
-  const opponentColour: "white" | "black" = game.colour === "white" ? "black" : "white";
-  const sides = [
-    { who: "You", colour: game.colour, counts: summary.counts.player },
-    { who: game.opponent, colour: opponentColour, counts: summary.counts.opponent },
-  ];
-
   // Board decorations: the last move faintly; arrows for the move played next (in its label's colour)
   // and the engine's best move (blue).
   const squareStyles: Record<string, React.CSSProperties> = {};
@@ -279,9 +282,15 @@ export function ReviewView({
   return (
     <div className="review" tabIndex={0} onKeyDown={onKey}>
       <header className="review-head">
-        <h2>
-          You ({game.playerRating}) vs {game.opponent} ({game.opponentRating})
-        </h2>
+        <div className="review-title">
+          <h2>
+            You ({game.playerRating}) vs {game.opponent} ({game.opponentRating})
+          </h2>
+          <button type="button" className="secondary with-icon" aria-pressed={summaryOpen} onClick={() => setSummary(summaryOpen ? "closed" : "open")}>
+            <ChartColumn aria-hidden="true" />
+            Summary
+          </button>
+        </div>
         <p className="hint">
           {new Date(game.endTime * 1000).toLocaleDateString(undefined, { dateStyle: "medium" })} · played {game.colour} ·{" "}
           <span className={`result ${game.result}`}>{game.result}</span> ·{" "}
@@ -301,53 +310,7 @@ export function ReviewView({
             )}
           </p>
         )}
-        <table className="label-counts">
-          <thead>
-            <tr>
-              <th />
-              <th scope="col" className="accuracy-head">
-                Accuracy
-              </th>
-              {LABELS.map((l) => (
-                <th key={l} scope="col">
-                  <span className={`badge ${l.toLowerCase()}`}>
-                    {LABEL_SYMBOL[l]} {l}
-                  </span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sides.map(({ who, colour, counts }) => (
-              <tr key={who}>
-                <th scope="row">{who}</th>
-                <td className="accuracy">
-                  {summary.accuracy[colour] ?? "–"}
-                  {summary.chessComAccuracy && (
-                    <span className="hint" title="Chess.com's own accuracy for this game">
-                      {" "}
-                      Chess.com {summary.chessComAccuracy[colour]}
-                    </span>
-                  )}
-                </td>
-                {LABELS.map((l) => (
-                  <td key={l} className={counts[l] === 0 ? "zero" : undefined}>
-                    {counts[l]}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </header>
-
-      <EvalGraph
-        startWhiteWin={review.startWhiteWin}
-        moves={moves}
-        position={ply}
-        orientation={game.colour}
-        onSelect={go}
-      />
 
       <div className="review-body">
         <div className="board-col">
@@ -387,24 +350,16 @@ export function ReviewView({
             </div>
           </div>
           <div className="controls">
-            <button type="button" className="secondary" onClick={() => go(0)} disabled={!exploring && ply === 0} aria-label="Start">
-              ⏮
-            </button>
-            <button
-              type="button"
-              className="secondary"
+            <IconButton icon={ChevronsLeft} label="Start" onClick={() => go(0)} disabled={!exploring && ply === 0} />
+            <IconButton
+              icon={ChevronLeft}
+              label="Previous move"
+              hint="←"
               onClick={() => (exploring ? setExplored((xs) => xs.slice(0, -1)) : go(ply - 1))}
               disabled={!exploring && ply === 0}
-              aria-label="Previous move"
-            >
-              ◀
-            </button>
-            <button type="button" className="secondary" onClick={() => go(ply + 1)} disabled={exploring || ply === moves.length} aria-label="Next move">
-              ▶
-            </button>
-            <button type="button" className="secondary" onClick={() => go(moves.length)} disabled={!exploring && ply === moves.length} aria-label="End">
-              ⏭
-            </button>
+            />
+            <IconButton icon={ChevronRight} label="Next move" hint="→" onClick={() => go(ply + 1)} disabled={exploring || ply === moves.length} />
+            <IconButton icon={ChevronsRight} label="End" onClick={() => go(moves.length)} disabled={!exploring && ply === moves.length} />
             <span className="spacer" />
             <button type="button" className="secondary" onClick={() => go(prev)} disabled={prev === null}>
               ← Previous error
@@ -413,12 +368,18 @@ export function ReviewView({
               Next error →
             </button>
           </div>
-          <Legend />
           <p className="hint board-help">Drag a piece (or click a piece, then a square) to try your own move.</p>
+          <details className="legend-fold">
+            <summary>Colour key</summary>
+            <Legend />
+          </details>
         </div>
 
-        <div className="side-col">
-          {exploring ? (
+        <div className="coach-panel">
+          <EvalGraph startWhiteWin={review.startWhiteWin} moves={moves} position={ply} orientation={game.colour} onSelect={go} />
+          {summaryOpen ? (
+            <SummaryCard review={review} onStart={() => setSummary("closed")} />
+          ) : exploring ? (
             <ExploreDetail
               explored={explored}
               baseLabel={ply === 0 ? "the start" : `${moves[ply - 1]!.moveNumber}${moves[ply - 1]!.colour === "white" ? "." : "..."} ${moves[ply - 1]!.san}`}
@@ -436,16 +397,147 @@ export function ReviewView({
               leftBook={move !== undefined && move.ply === review.leftBookAt ? review.opening : undefined}
             />
           )}
+          <MoveList moves={moves} ply={exploring ? -1 : ply + 1} onSelect={(p) => go(p - 1)} />
           <TopMoves
             view={top}
             title={`Engine's top 3 for ${boardFen.split(" ")[1] === "w" ? "White" : "Black"}`}
             onPlay={(uci) => play(uci.slice(0, 2), uci.slice(2, 4), uci[4])}
           />
-          <MoveList moves={moves} ply={exploring ? -1 : ply + 1} onSelect={(p) => go(p - 1)} />
         </div>
       </div>
     </div>
   );
+}
+
+/**
+ * The game at a glance, shown before move 1 and from the Summary button: each player's accuracy (with
+ * Chess.com's) and how many moves of each label they played.
+ */
+function SummaryCard({ review, onStart }: { review: Review; onStart: () => void }) {
+  const { game, summary } = review;
+  const opponentColour = game.colour === "white" ? "black" : "white";
+  const players = [
+    { who: "You", colour: game.colour },
+    { who: game.opponent, colour: opponentColour },
+  ] as const;
+  return (
+    <section className="summary-card" aria-label="Game summary">
+      <h3>Summary</h3>
+      <table className="summary-accuracy">
+        <thead>
+          <tr>
+            <th />
+            <th scope="col">Accuracy</th>
+          </tr>
+        </thead>
+        <tbody>
+          {players.map(({ who, colour }) => (
+            <tr key={who}>
+              <th scope="row">{who}</th>
+              <td className="accuracy">
+                {summary.accuracy[colour] ?? "–"}
+                {summary.chessComAccuracy && (
+                  <span className="hint" title="Chess.com's own accuracy for this game">
+                    Chess.com {summary.chessComAccuracy[colour]}
+                  </span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table className="summary-counts">
+        <thead>
+          <tr>
+            <th />
+            <th scope="col">You</th>
+            <th scope="col">{game.opponent}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {LABELS.map((l) => {
+            const mine = summary.counts.player[l];
+            const theirs = summary.counts.opponent[l];
+            return (
+              <tr key={l}>
+                <th scope="row">
+                  <span className={`badge ${l.toLowerCase()}`}>
+                    {LABEL_SYMBOL[l]} {l}
+                  </span>
+                </th>
+                <td className={mine === 0 ? "zero" : undefined}>{mine}</td>
+                <td className={theirs === 0 ? "zero" : undefined}>{theirs}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <button type="button" onClick={onStart}>
+        Start review
+      </button>
+    </section>
+  );
+}
+
+/** Grey shapes in the review's layout while it loads (a .review, so narrow windows stack it the same way). */
+export function ReviewPlaceholder() {
+  return (
+    <div className="review review-placeholder">
+      <span className="visually-hidden" role="status">
+        Loading the review…
+      </span>
+      <div className="review-head" aria-hidden="true">
+        <span className="placeholder title-placeholder" />
+        <span className="placeholder wide" />
+      </div>
+      <div className="review-body placeholder-layout" aria-hidden="true">
+        <div className="board-col">
+          <div className="board-row">
+            <span className="placeholder eval-placeholder" />
+            <span className="placeholder board-placeholder" />
+          </div>
+        </div>
+        <div className="coach-panel">
+          <span className="placeholder panel-placeholder" />
+          <span className="placeholder panel-placeholder tall" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A square button showing only an icon, named for screen readers and in its tooltip. */
+function IconButton({
+  icon: Icon,
+  label,
+  hint,
+  onClick,
+  disabled,
+}: {
+  icon: LucideIcon;
+  label: string;
+  /** A keyboard shortcut, shown in the tooltip. */
+  hint?: string;
+  onClick: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <button type="button" className="secondary icon-button" onClick={onClick} disabled={disabled} aria-label={label} title={hint ? `${label} (${hint})` : label}>
+      <Icon aria-hidden="true" />
+    </button>
+  );
+}
+
+/**
+ * The Summary card's state: "auto" shows it at the start of the game only (the usual rule after any move);
+ * "open" and "closed" are the Player's choice (the Summary button, or "Start review").
+ */
+export type SummaryState = "auto" | "open" | "closed";
+
+/** Whether the Summary card shows: never over a line being explored. */
+export function summaryShown(state: SummaryState, ply: number, exploring: boolean): boolean {
+  if (exploring) return false;
+  return state === "open" || (state === "auto" && ply === 0);
 }
 
 function legalTargets(fen: string, from: string): string[] {
@@ -658,16 +750,17 @@ function ExploreDetail({
 
 function TopMoves({ view, title, onPlay }: { view?: LiveView; title: string; onPlay: (uci: string) => void }) {
   return (
-    <div className="top-moves">
-      <div className="top-head">
-        <h3>{title}</h3>
+    <details className="top-moves">
+      <summary>
+        {title}
         {view && !view.terminal && (
           <span className="hint" title={`${view.nodes.toLocaleString()} positions searched`}>
-            depth {view.depth}
+            {" "}
+            · depth {view.depth}
             {view.done ? "" : " · thinking…"}
           </span>
         )}
-      </div>
+      </summary>
       {!view && <p className="hint">Asking the engine…</p>}
       {view?.terminal && <p className="hint">Game over: {view.terminal}.</p>}
       <ol>
@@ -682,7 +775,7 @@ function TopMoves({ view, title, onPlay }: { view?: LiveView; title: string; onP
           </li>
         ))}
       </ol>
-    </div>
+    </details>
   );
 }
 

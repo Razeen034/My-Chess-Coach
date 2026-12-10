@@ -4,7 +4,8 @@ import type { Label } from "../../server/classify.ts";
 import { LABEL_COLOR } from "./colors.ts";
 import { useWidth } from "./RatingChart.tsx";
 
-const HEIGHT = 110;
+/** A thin strip: Game Review shows it at the top of its coach panel. */
+const HEIGHT = 64;
 const PAD = { x: 6, y: 6 };
 
 /** The Player's moves worth a marker on the graph: their good finds and their errors. */

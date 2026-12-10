@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
-import { ReasonText, ReviewView, formatScore, nextError, previousError, whiteWin } from "./GameReview.tsx";
+import { ReasonText, ReviewPlaceholder, ReviewView, formatScore, nextError, previousError, summaryShown, whiteWin } from "./GameReview.tsx";
 import type { GameReview } from "../../server/review.ts";
 
 const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -52,24 +52,53 @@ describe("error navigation", () => {
 });
 
 describe("ReviewView (smoke)", () => {
-  it("renders the game, the move list and the label counts", () => {
-    const html = renderToString(<ReviewView review={review} liveEnabled={false} />).replaceAll("<!-- -->", "");
+  const render = (initialPly?: number) =>
+    renderToString(<ReviewView review={review} initialPly={initialPly} liveEnabled={false} />).replaceAll("<!-- -->", "");
+
+  it("opens on the Summary card: accuracy and every label's count, for both players", () => {
+    const html = render();
     expect(html).toContain("rook_raider");
-    expect(html).toContain("Qh5");
-    expect(html).toContain("Mistake");
-    expect(html).toContain("You played");
-    expect(html).toContain("Engine&#x27;s best move"); // the colour legend
     expect(html).toContain("King&#x27;s Pawn Game"); // opening name in the header
     expect(html).toContain("left opening theory at move 2. Qh5");
-    expect(html).toMatch(/<th scope="row">rook_raider<\/th><td class="accuracy">96.1<span class="hint" title="[^"]*"> Chess.com 90.2<\/span>/); // the opponent's row
-    expect(html).toMatch(/<th scope="row">You<\/th><td class="accuracy">52.3/);
-    expect(html).toContain('class="eval-graph"');
+    expect(html).toMatch(/<section class="summary-card"[^>]*>/);
+    expect(html).toMatch(/<th scope="row">You<\/th><td class="accuracy">52\.3<span class="hint" title="[^"]*">Chess\.com 48\.9<\/span><\/td>/);
+    expect(html).toMatch(/<th scope="row">rook_raider<\/th><td class="accuracy">96\.1<span class="hint" title="[^"]*">Chess\.com 90\.2<\/span><\/td>/);
+    // One row per label: its badge, then the Player's and the opponent's counts.
+    expect(html).toMatch(/<span class="badge mistake">\? Mistake<\/span><\/th><td>1<\/td><td class="zero">0<\/td>/);
+    expect(html).toContain("Start review");
+  });
+
+  it("puts the coaching beside the board: evaluation strip, coach card, move list, then the engine's top 3 folded away", () => {
+    const html = render(nextError(review.playerErrors, 0)!);
+    expect(html).not.toContain('class="summary-card"');
+    const panel = html.slice(html.indexOf('class="coach-panel"'));
+    const at = (needle: string) => panel.indexOf(needle);
+    expect(at('class="eval-graph"')).toBeGreaterThan(0);
+    expect(at('class="move-detail"')).toBeGreaterThan(at('class="eval-graph"'));
+    expect(at('class="move-list"')).toBeGreaterThan(at('class="move-detail"'));
+    expect(at('<details class="top-moves">')).toBeGreaterThan(at('class="move-list"'));
+    expect(panel).toMatch(/<details class="top-moves"><summary>Engine&#x27;s top 3 for White/);
+    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*>.*?Summary<\/button>/); // the Summary is a button away
+  });
+
+  it("steps through the game with icon buttons", () => {
+    const html = render(2);
+    for (const name of ["Start", "Previous move", "Next move", "End"]) {
+      expect(html).toMatch(new RegExp(`<button[^>]*aria-label="${name}"[^>]*><svg`));
+    }
   });
 
   it("shows a Book move as Book, with its opening", () => {
-    const html = renderToString(<ReviewView review={review} initialPly={0} liveEnabled={false} />).replaceAll("<!-- -->", "");
-    expect(html).toMatch(/You played<\/span> <strong>1\. e4<\/strong> <span class="badge book">📖 Book<\/span>/);
+    const html = render(1); // Black's 1...e5
+    expect(html).toMatch(/Opponent played<\/span> <strong>1\.\.\. e5<\/strong> <span class="badge book">📖 Book<\/span>/);
     expect(html).toContain("King&#x27;s Pawn Game");
+  });
+
+  it("shows grey shapes in the layout while a review loads, announced to screen readers", () => {
+    const html = renderToString(<ReviewPlaceholder />);
+    expect(html).toContain('class="review review-placeholder"'); // inside a .review, so it follows the same narrow-window rules
+    expect(html).toContain('class="review-body placeholder-layout"');
+    expect(html).toContain('<span class="visually-hidden" role="status">Loading the review…</span>');
   });
 
   it("draws the arrows in react-chessboard's arrow layer, which styles.css gives a halo", () => {
@@ -89,6 +118,20 @@ describe("ReviewView (smoke)", () => {
     expect(html).toMatch(/Your win chance: <strong>53%<\/strong> → <strong>41%<\/strong>/);
     expect(html).toContain("Engine&#x27;s top 3 for White");
     expect(html).toContain("Left opening theory here (after King&#x27;s Pawn Game).");
+  });
+});
+
+describe("when the Summary card shows", () => {
+  it("shows before move 1 unless the Player started the review, and wherever the Summary button opened it", () => {
+    expect(summaryShown("auto", 0, false)).toBe(true); // the start of the game
+    expect(summaryShown("auto", 5, false)).toBe(false); // any later move
+    expect(summaryShown("closed", 0, false)).toBe(false); // "Start review" pressed
+    expect(summaryShown("open", 5, false)).toBe(true); // the Summary button, at any move
+  });
+
+  it("never covers a line the Player is exploring", () => {
+    expect(summaryShown("open", 0, true)).toBe(false);
+    expect(summaryShown("auto", 0, true)).toBe(false);
   });
 });
 

@@ -62,6 +62,9 @@
   /* App shell */
   --sidebar-width: 224px;
   --sidebar-collapsed: 64px;
+  /* Game Review: the height above and below the board (page padding, back button, header, controls),
+     so the whole board fits in the window. */
+  --review-chrome: 260px;
   --icon: 20px;
   --motion: 150ms ease;
 
@@ -107,6 +110,7 @@
 }
 
 body { margin: 0; }
+a { color: var(--link); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .page { max-width: 760px; margin: 0 auto; padding: var(--space-8) var(--space-5); }
 h1 { font-size: var(--text-xl); margin: 0 0 var(--space-6); }
@@ -244,30 +248,32 @@ button.with-icon svg { width: var(--space-4); height: var(--space-4); }
 .link-button { background: none; border: none; padding: 0; color: var(--link); font-weight: 600; font-size: var(--text-sm); cursor: pointer; text-decoration: underline; }
 
 /* Game Review */
-.review-page, .page.wide { max-width: 1060px; }
+.page.wide { max-width: 1060px; }
+.review-page { max-width: 1440px; }
 .back { margin-bottom: var(--space-3-5); }
-.review { outline: none; }
+.review { outline: none; container-type: inline-size; }
 .review-head h2 { margin: 0 0 var(--space-1); font-size: var(--text-xl); }
 .review-head p { margin: 0 0 var(--space-2-5); }
 .opening-line { margin: 0 0 var(--space-2-5); font-weight: 600; }
 .book-note { margin: 0 0 var(--space-1-5); }
-.label-counts { border-collapse: collapse; margin: 0 0 var(--space-4); font-variant-numeric: tabular-nums; display: block; overflow-x: auto; }
-.label-counts th, .label-counts td { padding: var(--space-1) var(--space-1-5); text-align: center; }
-.label-counts tbody th { text-align: left; font-weight: 600; white-space: nowrap; padding-right: var(--space-3); }
-.label-counts thead .badge { white-space: nowrap; }
-.label-counts td { font-weight: 600; }
-.label-counts td.zero { color: var(--muted); font-weight: 400; }
-.label-counts .accuracy { font-weight: 700; white-space: nowrap; padding-right: var(--space-3); }
-.label-counts .accuracy .hint { font-weight: 400; font-size: var(--text-xs); }
-.label-counts .accuracy-head { color: var(--muted); font-size: var(--text-xs); font-weight: 600; }
-.review-body { display: grid; grid-template-columns: minmax(280px, 560px) minmax(240px, 1fr); gap: var(--space-6); align-items: start; }
-@media (max-width: 800px) { .review-body { grid-template-columns: 1fr; } }
+/* The board as large as the window allows (its height included), with the coach panel beside it. */
+.review-title { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.review-body { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(300px, 380px); gap: var(--space-6); align-items: start; }
+/* The board row is the eval bar (26 px + gap) and a square board as tall as the window allows. */
+.board-col { width: 100%; max-width: calc(100vh - var(--review-chrome) + 34px); justify-self: center; }
+.coach-panel { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.coach-panel .move-list { max-height: max(200px, calc(100vh - var(--review-chrome) - 260px)); }
+@container (max-width: 760px) { .review-body { grid-template-columns: 1fr; } .board-col { max-width: none; } }
 .controls { display: flex; flex-wrap: wrap; gap: var(--space-1-5); margin-top: var(--space-2-5); align-items: center; }
 .controls .spacer { flex: 1; }
 .controls .secondary { padding: var(--space-1-5) var(--space-3); }
+.icon-button { display: inline-flex; align-items: center; justify-content: center; }
+.icon-button svg { width: var(--icon); height: var(--icon); }
 
 /* Move detail */
-.move-detail { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3-5) var(--space-4); margin-bottom: var(--space-3-5); min-height: 92px; }
+/* Game Review's panels share one card look. */
+.move-detail, .summary-card, details.top-moves, details.legend-fold { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.move-detail { padding: var(--space-3-5) var(--space-4); min-height: 92px; }
 .move-detail p { margin: 0 0 var(--space-1-5); }
 .move-detail .reasons { margin: 0 0 var(--space-1-5); padding-left: 1.2em; }
 .move-detail .reasons li { margin-bottom: var(--space-1); line-height: 1.4; }
@@ -329,9 +335,6 @@ button.with-icon svg { width: var(--space-4); height: var(--space-4); }
 .promotion .link-button { color: var(--on-overlay); }
 
 /* Engine's top moves */
-.top-moves { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3) var(--space-3-5); margin-bottom: var(--space-3-5); }
-.top-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
-.top-head h3 { margin: 0 0 var(--space-2); font-size: var(--text-base); }
 .top-moves ol { list-style: none; padding: 0; margin: 0; }
 .top-move { width: 100%; display: grid; grid-template-columns: 18px 56px 44px 1fr; gap: var(--space-2); align-items: baseline; background: none; border: none; border-radius: var(--radius-sm); padding: var(--space-1-5) var(--space-1); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .top-move:hover { background: var(--surface-2); }
@@ -412,4 +415,35 @@ button.with-icon svg { width: var(--space-4); height: var(--space-4); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
 }
+
+/* Game Review's Summary card: each player's accuracy, then every label's count. */
+.summary-card { padding: var(--space-3-5) var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.summary-card h3 { margin: 0; font-size: var(--text-md); }
+.summary-card table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.summary-card th, .summary-card td { padding: var(--space-1) var(--space-2); text-align: right; }
+.summary-card th[scope="row"], .summary-card thead th:first-child { text-align: left; }
+.summary-card thead th { color: var(--muted); font-size: var(--text-xs); font-weight: 600; }
+.summary-card td { font-weight: 600; }
+.summary-card td.zero { color: var(--muted); font-weight: 400; }
+.summary-accuracy td.accuracy { font-size: var(--text-lg); font-weight: 700; }
+.summary-accuracy td.accuracy .hint { display: block; font-size: var(--text-xs); font-weight: 400; }
+.summary-counts tbody tr + tr th, .summary-counts tbody tr + tr td { border-top: 1px solid var(--border); }
+.summary-card button { align-self: flex-start; }
+
+/* Folding panels: the engine's top 3 and the colour key. */
+details.top-moves, details.legend-fold { padding: var(--space-2-5) var(--space-3-5); }
+details.top-moves > summary, details.legend-fold > summary { cursor: pointer; font-weight: 600; font-size: var(--text-base); }
+details[open] > summary { margin-bottom: var(--space-2); }
+details[open] > :not(summary) { animation: unfold var(--motion); }
+@keyframes unfold { from { opacity: 0; transform: translateY(-4px); } }
+details.legend-fold { margin-top: var(--space-2-5); }
+details.legend-fold .legend { margin-top: 0; }
+
+/* Loading: grey shapes in the review's layout. */
+.review-placeholder .title-placeholder { width: 16em; height: var(--space-6); margin-bottom: var(--space-2); }
+.review-placeholder .review-head { margin-bottom: var(--space-6); }
+.placeholder-layout .eval-placeholder { width: 26px; height: auto; margin: 0; }
+.placeholder-layout .board-placeholder { flex: 1; width: auto; height: auto; aspect-ratio: 1; margin: 0; }
+.placeholder-layout .panel-placeholder { width: 100%; height: 120px; }
+.placeholder-layout .panel-placeholder.tall { height: 320px; }
 
