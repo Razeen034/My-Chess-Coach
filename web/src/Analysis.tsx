@@ -56,6 +56,20 @@ export function formatDuration(seconds: number): string {
 }
 
 /**
+ * Whether to offer re-analysing a selection: only when some of its analysed games were analysed at
+ * shallower depths than the current settings (those are what a re-analysis redoes; games analysed at the
+ * current depths would finish at once and change nothing). Null when the selection has no analysed games.
+ */
+export function reanalyseOffer(
+  estimate: Estimate | null,
+  reEstimate: Estimate | null,
+): { kind: "offer"; games: number; seconds: number } | { kind: "up-to-date" } | null {
+  if (!estimate || !reEstimate || estimate.toAnalyse === estimate.games) return null;
+  if (reEstimate.toAnalyse > estimate.toAnalyse) return { kind: "offer", games: reEstimate.toAnalyse, seconds: reEstimate.seconds };
+  return { kind: "up-to-date" };
+}
+
+/**
  * Background analysis: choose which games to analyse (by count, by date or all), see the cost first,
  * then watch progress with time left. The status is the page's shared one (analysisStatus.ts); an action's
  * reply is passed on to everyone at once.
@@ -125,6 +139,7 @@ export function Analysis({ enabled }: { enabled: boolean }) {
   };
 
   if (!enabled) return null;
+  const offer = reanalyseOffer(estimate, reEstimate);
 
   const running = !!status && status.total > 0 && !status.paused && !status.error;
   const pct = status && status.total > 0 ? Math.round((status.done / status.total) * 100) : 0;
@@ -231,22 +246,28 @@ export function Analysis({ enabled }: { enabled: boolean }) {
                 {isActive ? "Analyse" : "Analyse these games"}
               </button>
             )}
-            {reEstimate && reEstimate.games > 0 && selected && (
+            {offer?.kind === "offer" && selected && (
               <button
                 type="button"
                 className="secondary"
                 disabled={busy}
                 title="Redo these games at the current depth settings"
                 onClick={() => {
-                  if (confirm(`Re-analyse ${reEstimate.games} games? This takes ${formatDuration(reEstimate.seconds)}.`)) {
+                  if (confirm(`Re-analyse ${offer.games} games at the current depths? This takes ${formatDuration(offer.seconds)}.`)) {
                     act("reanalyse", { scope: selected });
                   }
                 }}
               >
-                Re-analyse ({formatDuration(reEstimate.seconds)})
+                Re-analyse ({formatDuration(offer.seconds)})
               </button>
             )}
           </div>
+          {offer?.kind === "up-to-date" && (
+            <p className="hint">
+              Analysed games here are up to date with your depth settings. To re-analyse them more deeply, raise the depths in
+              Settings.
+            </p>
+          )}
           {!isActive && status && (
             <p className="hint">
               Currently analysing {describeScope(status.scope)}. New games in your selection are analysed automatically.
