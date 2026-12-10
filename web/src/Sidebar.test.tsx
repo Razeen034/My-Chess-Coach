@@ -41,6 +41,11 @@ describe("Sidebar", () => {
     expect(out).toMatch(/<a href="#\/settings" class="tool-dot off" title="Ollama: Ollama is not reachable\.">/);
   });
 
+  it("marks a missing Stockfish in red, as Settings does: the coach needs it; Ollama is optional", () => {
+    const noStockfish = { ...tools, stockfish: { ok: false, detail: "Stockfish not found." } };
+    expect(html(<Sidebar screen="games" analysis={idle} tools={noStockfish} />)).toMatch(/class="tool-dot missing"/);
+  });
+
   it("shows analysis progress, with a ring for the collapsed sidebar", () => {
     const running = { ...idle, running: true, done: 12, total: 40, secondsLeft: 480 };
     const out = html(<Sidebar screen="games" analysis={running} tools={tools} />);

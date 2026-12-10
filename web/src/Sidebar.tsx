@@ -1,14 +1,23 @@
 import { Cpu, LayoutList, Settings as SettingsIcon, type LucideIcon } from "lucide-react";
 import type { AnalysisStatus } from "../../server/analysis.ts";
-import type { ToolStatus } from "../../server/tools.ts";
+import type { ToolStatus, ToolStatuses } from "../../server/tools.ts";
 import { analysisSummary } from "./analysisText.ts";
 
 export { analysisSummary };
 import { Logo } from "./Logo.tsx";
 import type { Route } from "./route.ts";
 
-/** Whether Stockfish and Ollama are usable, as /api/status reports them. */
-export type ToolStatuses = { stockfish: ToolStatus; ollama: ToolStatus };
+export type { ToolStatuses };
+
+/**
+ * A tool's status as one word for its dot: ok (green), missing (red: the coach needs it, as Stockfish),
+ * off (a grey ring: optional, as Ollama), or checking. Shared by the sidebar and Settings.
+ */
+export function toolState(status: ToolStatus | undefined, optional: boolean): "ok" | "missing" | "off" | "checking" {
+  if (!status) return "checking";
+  if (status.ok) return "ok";
+  return optional ? "off" : "missing";
+}
 
 const SECTIONS: { screen: "games" | "analysis" | "settings"; label: string; icon: LucideIcon }[] = [
   { screen: "games", label: "Games", icon: LayoutList },
@@ -49,8 +58,8 @@ export function Sidebar({ screen, analysis, tools }: { screen: Route["screen"]; 
             <span className="sidebar-text">{summary.text}</span>
           </a>
           <div className="tool-dots">
-            <ToolDot name="Stockfish" status={tools?.stockfish} />
-            <ToolDot name="Ollama" status={tools?.ollama} />
+            <ToolDot name="Stockfish" status={tools?.stockfish} optional={false} />
+            <ToolDot name="Ollama" status={tools?.ollama} optional />
           </div>
         </div>
       </nav>
@@ -76,11 +85,11 @@ function ProgressRing({ fraction }: { fraction: number }) {
   );
 }
 
-function ToolDot({ name, status }: { name: string; status?: ToolStatus }) {
-  const state = !status ? "checking" : status.ok ? "ok" : "off";
+function ToolDot({ name, status, optional }: { name: string; status?: ToolStatus; optional: boolean }) {
+  const state = toolState(status, optional);
   return (
     <a href="#/settings" className={`tool-dot ${state}`} title={`${name}: ${status ? status.detail : "checking…"}`}>
-      <span className="dot" aria-hidden="true" />
+      <span className={`dot ${state}`} aria-hidden="true" />
       <span className="sidebar-text">{name}</span>
     </a>
   );

@@ -67,6 +67,14 @@ describe("styles.css", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("defines every colour token once, for light and dark together, so a theme toggle can choose either", () => {
+    // Dark mode is chosen by color-scheme (the Mac's, or the toggle's data-theme), not a second set of tokens.
+    expect(css).not.toMatch(/@media \(prefers-color-scheme: dark\)/);
+    expect(css).toMatch(/:root\[data-theme="dark"\]\s*\{\s*color-scheme: dark;/);
+    expect(css).toMatch(/:root\[data-theme="light"\]\s*\{\s*color-scheme: light;/);
+    expect(css).toMatch(/--bg: light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\);/);
+  });
+
   it("uses only custom properties that are defined, in the stylesheet or by colors.ts", () => {
     const defined = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
     for (const name of Object.keys(colorTokens())) defined.add(name);
@@ -91,8 +99,9 @@ describe("components", () => {
 describe("favicon", () => {
   it("is the logo: the same knight on the light theme's accent", () => {
     const favicon = readFileSync(new URL("../public/favicon.svg", dir), "utf8");
-    const accent = /--accent:\s*(#[0-9a-fA-F]{6})/.exec(css)![1]!;
-    const onAccent = /--on-accent:\s*var\((--[\w-]+)\)/.exec(css)![1]!;
+    // The light side of each light-dark() pair.
+    const accent = /--accent:\s*light-dark\((#[0-9a-fA-F]{6}),/.exec(css)![1]!;
+    const onAccent = /--on-accent:\s*light-dark\(var\((--[\w-]+)\),/.exec(css)![1]!;
     expect(favicon).toContain(`d="${KNIGHT}"`);
     expect(favicon).toContain(`fill="${accent}"`);
     expect(favicon).toContain(`fill="${colorTokens()[onAccent]}"`);
