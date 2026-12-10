@@ -123,7 +123,12 @@ select { font: inherit; padding: 7px 10px; border: 1px solid var(--border); bord
 .review { outline: none; }
 .review-head h2 { margin: 0 0 4px; font-size: 1.2rem; }
 .review-head p { margin: 0 0 10px; }
-.label-counts { display: flex; flex-wrap: wrap; gap: 14px; list-style: none; padding: 0; margin: 0 0 16px; font-variant-numeric: tabular-nums; }
+.label-counts { border-collapse: collapse; margin: 0 0 16px; font-variant-numeric: tabular-nums; display: block; overflow-x: auto; }
+.label-counts th, .label-counts td { padding: 3px 6px; text-align: center; }
+.label-counts tbody th { text-align: left; font-weight: 600; white-space: nowrap; padding-right: 12px; }
+.label-counts thead .badge { white-space: nowrap; }
+.label-counts td { font-weight: 600; }
+.label-counts td.zero { color: var(--muted); font-weight: 400; }
 .review-body { display: grid; grid-template-columns: minmax(280px, 560px) minmax(240px, 1fr); gap: 24px; align-items: start; }
 @media (max-width: 800px) { .review-body { grid-template-columns: 1fr; } }
 .board { width: 100%; aspect-ratio: 1; border-radius: 6px; overflow: hidden; }
@@ -138,6 +143,10 @@ select { font: inherit; padding: 7px 10px; border: 1px solid var(--border); bord
 .badge.inaccuracy { background: #f2c200; color: #2b2b2b; }
 .badge.mistake { background: #e36a0c; }
 .badge.blunder { background: #a8101c; }
+.badge.brilliant { background: #15b6a9; color: #1d1d1b; }
+.badge.great { background: #a48af2; color: #1d1d1b; }
+.badge.miss { background: #9d538a; }
+.badge.book { background: var(--border); color: var(--text); }
 .move-list { list-style: none; padding: 0; margin: 0; max-height: 460px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
 .move-list li { display: grid; grid-template-columns: 42px 1fr 1fr; align-items: center; border-bottom: 1px solid var(--border); }
 .move-list li:last-child { border-bottom: none; }
@@ -158,6 +167,10 @@ select { font: inherit; padding: 7px 10px; border: 1px solid var(--border); bord
 .tag.inaccuracy::before { background: #f2c200; }
 .tag.mistake::before { background: #e36a0c; }
 .tag.blunder::before { background: #a8101c; }
+.tag.brilliant::before { background: #15b6a9; }
+.tag.great::before { background: #a48af2; }
+.tag.miss::before { background: #9d538a; }
+.tag.book::before { background: var(--muted); }
 .move.current .tag { color: inherit; }
 
 /* Board you can play on, evaluation bar, top moves */
@@ -200,6 +213,4 @@ select { font: inherit; padding: 7px 10px; border: 1px solid var(--border); bord
 
 /* Book moves */
 .opening-line { margin: 0 0 10px; font-weight: 600; }
-.book-icon { margin-left: 4px; font-size: 0.75rem; }
 .book-note { margin: 0 0 6px; }
-.book-tag { display: inline-block; font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #8a6d3b; color: #fff; }
