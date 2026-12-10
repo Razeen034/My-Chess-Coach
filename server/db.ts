@@ -49,6 +49,12 @@ const MIGRATIONS: string[] = [
    );
    CREATE INDEX game_analysis_queue ON game_analysis (status, priority DESC);
    CREATE TABLE app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+  // The local model's wording of a Reason, keyed by a hash of the model and the prompt it was given.
+  `CREATE TABLE explanations (
+     key         TEXT PRIMARY KEY,  -- sha256 of model name and prompt
+     text        TEXT NOT NULL,
+     created_at  INTEGER NOT NULL
+   );`,
 ];
 
 /** Opens (creating if needed) the coach's SQLite database and brings its schema up to date. */

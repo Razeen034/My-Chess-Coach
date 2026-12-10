@@ -14,6 +14,7 @@ import { openingBook, type OpeningBook } from "./openings.ts";
 import { LiveService } from "./liveService.ts";
 import type { LiveSearcher } from "./live.ts";
 import { Chess } from "chess.js";
+import { explain, type ErrorMove, type WordingModel } from "./explainer.ts";
 
 export type AppDeps = {
   settings: SettingsStore;
@@ -31,6 +32,10 @@ export type AppDeps = {
   now?: () => number;
   /** Opening theory for Book moves; injectable so tests can script labels on moves that would be Book. */
   openings?: () => OpeningBook;
+  /** The local language model that words the Reasons for the Player's errors (Ollama). */
+  wording: WordingModel;
+  /** How long to wait for the model before falling back to the rule-based sentences (default 60 s). */
+  wordingTimeoutMs?: number;
 };
 
 /** The local server API: the seam every feature is tested through. */
@@ -158,6 +163,24 @@ export function createApp(deps: AppDeps): FastifyInstance {
     const result = buildReview(deps.db, analysis, url, (deps.openings ?? openingBook)());
     if (!result) return reply.code(404).send({ error: "No Imported Game with that URL." });
     return result;
+  });
+
+  // Query: url, ply. The worded explanation of one of the Player's errors, made when the Player opens it.
+  app.get("/api/explanation", async (req, reply) => {
+    const q = req.query as { url?: string; ply?: string };
+    const ply = optionalInt(q.ply);
+    if (!q.url || ply === undefined || ply === null) return reply.code(400).send({ error: "url and ply are required." });
+    const result = buildReview(deps.db, analysis, q.url, (deps.openings ?? openingBook)());
+    if (!result) return reply.code(404).send({ error: "No Imported Game with that URL." });
+    if (!result.ready) return reply.code(409).send({ error: "The game isn't analysed yet." });
+    const move = result.review.moves[ply - 1];
+    if (!move?.reason || !move.bestMove) return reply.code(404).send({ error: "No error of yours at that move." });
+    const s = await deps.settings.load();
+    return explain(
+      { db: deps.db, wording: deps.wording, timeoutMs: deps.wordingTimeoutMs ?? 60_000 },
+      move as ErrorMove,
+      { url: s.ollamaUrl, model: s.ollamaModel, playerRating: result.review.game.playerRating },
+    );
   });
 
   // Server-sent events: the engine's top 3 moves for `fen`, improving until the search finishes.
