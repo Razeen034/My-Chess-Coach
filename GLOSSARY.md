@@ -60,7 +60,7 @@ Why one of the **Player**'s **Inaccuracies**, **Mistakes**, **Blunders** or **Mi
 _Avoid_: Explanation (that is the reworded sentence), comment
 
 **Explanation**:
-A **Reason** reworded into a natural coaching sentence by the local language model, which is given only the **Reason**'s facts and the **Best Move**. When the model isn't running, the **Reason**'s own sentences are shown instead.
+A **Reason** reworded into a natural coaching sentence by the local language model. The model is given only the **Reason**'s facts, the move played with its label, the **Best Move** and the **Player**'s rating: never the position. When the model isn't running, the **Reason**'s own sentences are shown instead.
 _Avoid_: Analysis, commentary
 
 ### Coaching modes

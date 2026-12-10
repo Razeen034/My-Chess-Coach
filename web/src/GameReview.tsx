@@ -524,7 +524,10 @@ export function ReasonText({ reason, explanation }: { reason: NonNullable<Review
   );
 }
 
-/** Explanations already fetched, by game URL and ply, so stepping back and forth doesn't ask again. */
+/**
+ * The model's wording already fetched, by game URL and ply, so stepping back and forth doesn't ask again.
+ * Rule-based fallbacks are not kept: the next visit asks again, in case the model has started since.
+ */
 const explanations = new Map<string, Explanation>();
 
 /** Asks the server to word the Reason for the Player's error at `ply`, when there is one. */
@@ -537,7 +540,7 @@ function useExplanation(gameUrl: string, move: ReviewedMove | undefined): Explan
     fetch(`/api/explanation?url=${encodeURIComponent(gameUrl)}&ply=${move!.ply}`)
       .then((res) => (res.ok ? (res.json() as Promise<Explanation>) : null))
       .then((e) => {
-        if (!e) return;
+        if (e?.source !== "model") return;
         explanations.set(key, e);
         if (!cancelled) rerender((n) => n + 1);
       })

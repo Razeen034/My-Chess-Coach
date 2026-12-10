@@ -177,7 +177,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
     if (!move?.reason || !move.bestMove) return reply.code(404).send({ error: "No error of yours at that move." });
     const s = await deps.settings.load();
     return explain(
-      { db: deps.db, model: deps.wording, timeoutMs: deps.wordingTimeoutMs ?? 60_000 },
+      { db: deps.db, wording: deps.wording, timeoutMs: deps.wordingTimeoutMs ?? 60_000 },
       move as ErrorMove,
       { url: s.ollamaUrl, model: s.ollamaModel, playerRating: result.review.game.playerRating },
     );

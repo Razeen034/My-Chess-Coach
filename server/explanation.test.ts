@@ -77,4 +77,10 @@ describe("Explanations of the Player's errors", () => {
     h.wording.say("Careful: after 2. Ba6 your bishop on a6 just hangs to bxa6. Nf3 was the Best Move.");
     expect((await explain(3)).json().source).toBe("model");
   });
+
+  it("accepts a square the prompt only mentions inside a move", async () => {
+    h.wording.say("Nf3 was better, putting the knight on f3 instead of hanging your bishop on a6.");
+    expect((await explain(3)).json().source).toBe("model");
+  });
+
 });

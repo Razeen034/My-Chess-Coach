@@ -38,7 +38,7 @@ export type ErrorMove = ReviewedMove & { reason: NonNullable<ReviewedMove["reaso
 
 export type ExplainerDeps = {
   db: Db;
-  model: WordingModel;
+  wording: WordingModel;
   /** How long to wait for the model before showing the rule-based sentences. */
   timeoutMs: number;
 };
@@ -53,19 +53,20 @@ export type ExplainerDeps = {
 export async function explain(
   deps: ExplainerDeps,
   move: ErrorMove,
-  ollama: { url: string; model: string; playerRating: number },
+  /** Ollama's address and model name from Settings, and the Player's rating for the prompt. */
+  options: { url: string; model: string; playerRating: number },
 ): Promise<Explanation> {
   const rules: Explanation = { text: move.reason.facts.map((f) => f.text).join(" "), source: "rules" };
-  if (!ollama.model) return rules;
-  const prompt = explanationPrompt(move, ollama.playerRating);
-  const key = createHash("sha256").update(`${ollama.model}\n${prompt}`).digest("hex");
+  if (!options.model) return rules;
+  const prompt = explanationPrompt(move, options.playerRating);
+  const key = createHash("sha256").update(`${options.model}\n${prompt}`).digest("hex");
   const cached = deps.db.prepare("SELECT text FROM explanations WHERE key = ?").get(key) as { text: string } | undefined;
   if (cached) return { text: cached.text, source: "model" };
 
   let text: string;
   try {
     const signal = AbortSignal.timeout(deps.timeoutMs);
-    text = (await deps.model({ prompt, model: ollama.model, url: ollama.url, signal })).trim();
+    text = (await deps.wording({ prompt, model: options.model, url: options.url, signal })).trim();
   } catch {
     return rules;
   }
@@ -77,7 +78,7 @@ export async function explain(
 }
 
 /** The prompt: the move, its label, the Best Move and the facts, and an instruction to only reword them. */
-export function explanationPrompt(move: ErrorMove, playerRating: number): string {
+function explanationPrompt(move: ErrorMove, playerRating: number): string {
   const number = `${move.moveNumber}${move.colour === "white" ? "." : "..."}`;
   return [
     `You are a friendly chess coach. Rewrite the facts below as one or two short coaching sentences for a chess player rated about ${playerRating}, speaking to them as "you".`,
@@ -91,12 +92,12 @@ export function explanationPrompt(move: ErrorMove, playerRating: number): string
   ].join("\n");
 }
 
-
 /** Moves in SAN and bare squares: "Nxe5+", "O-O", "a6". */
 const CHESS_TOKEN = /\b(?:O-O(?:-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?)(?=[+#]?(?:\W|$))/g;
 
-/** Whether every move and square in `text` also appears in `prompt`. */
+/** Whether every move and square in `text` also appears in `prompt`, counting the squares inside its moves. */
 function onlyKnownChess(text: string, prompt: string): boolean {
-  const known = new Set(prompt.match(CHESS_TOKEN));
+  const tokens = prompt.match(CHESS_TOKEN) ?? [];
+  const known = new Set([...tokens, ...tokens.flatMap((t) => t.match(/[a-h][1-8]/g) ?? [])]);
   return (text.match(CHESS_TOKEN) ?? []).every((t) => known.has(t));
 }
