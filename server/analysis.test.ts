@@ -89,6 +89,18 @@ describe("choosing the scope", () => {
     expect(await gameStatuses()).toMatchObject({ "1001": null, "1004": null }); // estimating starts nothing
   });
 
+  it("doesn't learn its pace from positions answered from the cache", async () => {
+    await syncAndSettle();
+    const all = { scope: { kind: "all" } };
+    const before = (await post("/api/analysis/estimate", { ...all, reanalyse: true })).json().seconds;
+    // Reanalysing all 5 games (35 positions) finds every position already evaluated: no engine work at all.
+    const searches = h.engines.searches.length;
+    await post("/api/analysis/reanalyse", all);
+    await h.analysisIdle();
+    expect(h.engines.searches.length).toBe(searches);
+    expect((await post("/api/analysis/estimate", { ...all, reanalyse: true })).json().seconds).toBe(before);
+  });
+
   it("analyses a wider scope once applied", async () => {
     await syncAndSettle();
     await post("/api/analysis/apply", { scope: { kind: "all" } });
