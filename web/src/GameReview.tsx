@@ -4,19 +4,10 @@ import { Chess, type Square } from "chess.js";
 import type { GameReview as Review, ReviewResult, ReviewedMove } from "../../server/review.ts";
 import type { LiveView } from "../../server/liveService.ts";
 import type { Score } from "../../server/engine.ts";
-import { expectedPoints, flip, labelFor, ERROR_LABELS, type Label } from "../../server/classify.ts";
+import { expectedPoints, flip, labelFor, ERROR_LABELS, LABELS, type Label } from "../../server/classify.ts";
 import { cachedView, useLive } from "./live.ts";
+import { EvalGraph } from "./EvalGraph.tsx";
 import { ENGINE_COLOR, GOOD_MOVE_COLOR, LABEL_COLOR, withAlpha } from "./colors.ts";
-
-/** The labels in Chess.com's summary order. */
-const LABEL_ORDER: Label[] = ["Brilliant", "Great", "Best", "Excellent", "Good", "Book", "Inaccuracy", "Mistake", "Miss", "Blunder"];
-
-/** One side's moves by label, for the summary. */
-export function labelCounts(moves: ReviewedMove[], byPlayer: boolean): Record<Label, number> {
-  const counts = Object.fromEntries(LABEL_ORDER.map((l) => [l, 0])) as Record<Label, number>;
-  for (const m of moves) if (m.byPlayer === byPlayer) counts[m.label]++;
-  return counts;
-}
 
 /** Chess.com-style marks shown beside each label. */
 export const LABEL_SYMBOL: Record<Label, string> = {
@@ -217,9 +208,11 @@ export function ReviewView({ review, initialPly = 0, liveEnabled = true }: { rev
     e.preventDefault();
   };
 
+  const { summary } = review;
+  const opponentColour: "white" | "black" = game.colour === "white" ? "black" : "white";
   const sides = [
-    { who: "Your moves", counts: labelCounts(moves, true) },
-    { who: `${game.opponent}'s moves`, counts: labelCounts(moves, false) },
+    { who: "You", colour: game.colour, counts: summary.counts.player },
+    { who: game.opponent, colour: opponentColour, counts: summary.counts.opponent },
   ];
 
   // Board decorations: the last move faintly; arrows for the move played next (in its label's colour)
@@ -275,7 +268,10 @@ export function ReviewView({ review, initialPly = 0, liveEnabled = true }: { rev
           <thead>
             <tr>
               <th />
-              {LABEL_ORDER.map((l) => (
+              <th scope="col" className="accuracy-head">
+                Accuracy
+              </th>
+              {LABELS.map((l) => (
                 <th key={l} scope="col">
                   <span className={`badge ${l.toLowerCase()}`}>
                     {LABEL_SYMBOL[l]} {l}
@@ -285,10 +281,19 @@ export function ReviewView({ review, initialPly = 0, liveEnabled = true }: { rev
             </tr>
           </thead>
           <tbody>
-            {sides.map(({ who, counts }) => (
+            {sides.map(({ who, colour, counts }) => (
               <tr key={who}>
                 <th scope="row">{who}</th>
-                {LABEL_ORDER.map((l) => (
+                <td className="accuracy">
+                  {summary.accuracy[colour] ?? "–"}
+                  {summary.chessComAccuracy && (
+                    <span className="hint" title="Chess.com's own accuracy for this game">
+                      {" "}
+                      Chess.com {summary.chessComAccuracy[colour]}
+                    </span>
+                  )}
+                </td>
+                {LABELS.map((l) => (
                   <td key={l} className={counts[l] === 0 ? "zero" : undefined}>
                     {counts[l]}
                   </td>
@@ -298,6 +303,14 @@ export function ReviewView({ review, initialPly = 0, liveEnabled = true }: { rev
           </tbody>
         </table>
       </header>
+
+      <EvalGraph
+        startWhiteWin={review.startWhiteWin}
+        moves={moves}
+        position={ply}
+        orientation={game.colour}
+        onSelect={go}
+      />
 
       <div className="review-body">
         <div className="board-col">

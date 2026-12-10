@@ -3,7 +3,8 @@ import type { Db } from "./db.ts";
 import type { AnalysisService, GameAnalysisStatus } from "./analysis.ts";
 import type { Evaluation, Score } from "./engine.ts";
 import { gamePositions, winChance, type GamePosition } from "./positions.ts";
-import { ERROR_LABELS, expectedPoints, finalLabel, flip, labelFor, type Label } from "./classify.ts";
+import { ERROR_LABELS, LABELS, expectedPoints, finalLabel, flip, labelFor, type Label } from "./classify.ts";
+import { gameAccuracy } from "./accuracy.ts";
 import { materialGivenUp } from "./sacrifice.ts";
 import type { Opening, OpeningBook } from "./openings.ts";
 
@@ -59,6 +60,27 @@ export type GameReview = {
   opening: Opening | null;
   /** The ply of the first move that left opening theory; null if the game never left it (or was never in it). */
   leftBookAt: number | null;
+  summary: GameSummary;
+};
+
+type Sides<T> = { white: T; black: T };
+
+export type GameSummary = {
+  /** Our accuracy for each side (0–100); null for a side that made no moves. */
+  accuracy: Sides<number | null>;
+  /** Chess.com's own accuracy, when the Imported Game has it. */
+  chessComAccuracy: Sides<number> | null;
+  /** Moves by label, for the Player and the opponent. */
+  counts: { player: Record<Label, number>; opponent: Record<Label, number> };
+};
+
+/** What the game list shows for an analysed game, all from the Player's side. */
+export type GameListSummary = {
+  blunders: number;
+  mistakes: number;
+  misses: number;
+  accuracy: number | null;
+  chessComAccuracy: number | null;
 };
 
 export type ReviewResult =
@@ -69,7 +91,8 @@ export type ReviewResult =
 export function buildReview(db: Db, analysis: AnalysisService, url: string, book: OpeningBook): ReviewResult | null {
   const row = db
     .prepare(
-      `SELECT url, end_time, colour, opponent, player_rating, opponent_rating, result, time_control, pgn
+      `SELECT url, end_time, colour, opponent, player_rating, opponent_rating, result, time_control, pgn,
+              accuracy_white, accuracy_black
        FROM imported_games WHERE url = ?`,
     )
     .get(url) as Record<string, unknown> | undefined;
@@ -129,8 +152,7 @@ export function buildReview(db: Db, analysis: AnalysisService, url: string, book
             moverExpectedPointsBefore: expectedPoints(flip(evals.get(positions[i - 1]!.key)!.lines[0]!.score), rating),
           }
         : null,
-      // Only a good move can be Brilliant, so the exchange search runs for those alone.
-      materialGivenUp: ERROR_LABELS.has(core) ? 0 : materialGivenUp(before.fen, before.played!),
+      materialGivenUp: () => materialGivenUp(before.fen, before.played!),
       recapture: i > 0 && isRecapture(positions[i - 1]!, before),
     });
     previousLabel = label;
@@ -162,6 +184,25 @@ export function buildReview(db: Db, analysis: AnalysisService, url: string, book
     });
   }
 
+  const start = startEval(positions[0]!, evals);
+  const counts = (byPlayer: boolean) => {
+    const c = Object.fromEntries(LABELS.map((l) => [l, 0])) as Record<Label, number>;
+    for (const m of moves) if (m.byPlayer === byPlayer) c[m.label]++;
+    return c;
+  };
+  const summary: GameSummary = {
+    accuracy: gameAccuracy(
+      [start.startWhiteWin, ...moves.map((m) => m.whiteWinAfter)],
+      positions[0]!.fen.split(" ")[1] === "w" ? "white" : "black",
+    ),
+    // Chess.com stores two decimals but shows one, cut rather than rounded (44.47 shows as 44.4).
+    chessComAccuracy:
+      row.accuracy_white === null
+        ? null
+        : { white: cutToTenth(row.accuracy_white as number), black: cutToTenth(row.accuracy_black as number) },
+    counts: { player: counts(true), opponent: counts(false) },
+  };
+
   return {
     ready: true,
     review: {
@@ -176,12 +217,26 @@ export function buildReview(db: Db, analysis: AnalysisService, url: string, book
         timeControl: row.time_control as string,
       },
       startFen: positions[0]!.fen,
-      ...startEval(positions[0]!, evals),
+      ...start,
       moves,
       opening,
       leftBookAt,
       playerErrors: moves.filter((m) => m.byPlayer && ERROR_LABELS.has(m.label)).map((m) => m.ply),
+      summary,
     },
+  };
+}
+
+/** The game list's line for an analysed game. */
+export function listSummary(review: GameReview): GameListSummary {
+  const { counts, accuracy, chessComAccuracy } = review.summary;
+  const side = review.game.colour;
+  return {
+    blunders: counts.player.Blunder,
+    mistakes: counts.player.Mistake,
+    misses: counts.player.Miss,
+    accuracy: accuracy[side],
+    chessComAccuracy: chessComAccuracy?.[side] ?? null,
   };
 }
 
@@ -224,3 +279,4 @@ function sanOf(fen: string, uci: string): string {
 }
 
 const round = (x: number) => Math.round(x * 10_000) / 10_000;
+const cutToTenth = (x: number) => Math.floor(x * 10 + 1e-9) / 10;

@@ -218,7 +218,7 @@ export function RatingChart({
   );
 }
 
-function useWidth(ref: React.RefObject<HTMLDivElement | null>): number {
+export function useWidth(ref: React.RefObject<HTMLDivElement | null>): number {
   const [w, setW] = useState(0);
   useEffect(() => {
     const el = ref.current;

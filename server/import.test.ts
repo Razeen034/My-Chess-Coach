@@ -40,6 +40,7 @@ describe("sync", () => {
       rated: true,
       accuracies: { white: 78.4, black: 61.2 },
       analysis: null, // older than the default 60-day analysis scope
+      summary: null, // so no summary yet
     });
     // Username matching ignores case ("TEST_PAWN" in the record).
     expect(byId["1004"]).toMatchObject({ colour: "black", opponent: "knight_owl", result: "draw", timeControl: "600+5", accuracies: null });

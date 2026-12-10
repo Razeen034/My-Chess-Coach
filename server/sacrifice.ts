@@ -41,27 +41,39 @@ function alreadyThere(fen: string): number {
 
 /** The most the side to move can win by an exchange of captures on any one square. */
 function bestExchange(chess: Chess): number {
+  const them = chess.turn() === "w" ? "b" : "w";
   let best = 0;
-  for (const sq of new Set(capturesNow(chess).map((m) => m.to))) best = Math.max(best, exchange(chess, sq));
+  for (const row of chess.board()) {
+    for (const piece of row) {
+      if (!piece || piece.color !== them || piece.type === "k") continue;
+      if (chess.isAttacked(piece.square, chess.turn())) best = Math.max(best, exchange(chess, piece.square));
+    }
+  }
   return best;
-}
-
-/** Legal captures for the side to move, en passant aside (it rarely decides a sacrifice). */
-function capturesNow(chess: Chess) {
-  return chess.moves({ verbose: true }).filter((m) => m.captured && !m.isEnPassant());
 }
 
 /**
  * What the side to move gains by capturing on `sq` and letting the exchange run, each side recapturing
- * with its least valuable piece and stopping when going on would lose. Never below zero.
+ * with its least valuable piece that can legally do so, and stopping when going on would lose. Never
+ * below zero. (En passant aside: it rarely decides a sacrifice.)
  */
 function exchange(chess: Chess, sq: Square): number {
-  const options = capturesNow(chess).filter((m) => m.to === sq);
-  if (options.length === 0) return 0;
-  const cheapest = options.reduce((a, b) => (VALUE[b.piece]! < VALUE[a.piece]! ? b : a));
-  const gain = VALUE[cheapest.captured!]! + (cheapest.promotion ? VALUE[cheapest.promotion]! - 1 : 0);
-  chess.move(cheapest);
-  const reply = exchange(chess, sq);
-  chess.undo();
-  return Math.max(0, gain - reply);
+  const attackers = chess
+    .attackers(sq, chess.turn())
+    .map((from) => ({ from, piece: chess.get(from)!.type }))
+    .sort((a, b) => VALUE[a.piece]! - VALUE[b.piece]!);
+  for (const { from, piece } of attackers) {
+    const promotes = piece === "p" && (sq[1] === "8" || sq[1] === "1");
+    let move;
+    try {
+      move = chess.move({ from, to: sq, promotion: promotes ? "q" : undefined });
+    } catch {
+      continue; // pinned, or the king would walk into check
+    }
+    const gain = VALUE[move.captured!]! + (move.promotion ? VALUE[move.promotion]! - 1 : 0);
+    const reply = exchange(chess, sq);
+    chess.undo();
+    return Math.max(0, gain - reply);
+  }
+  return 0;
 }

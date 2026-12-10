@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
-import { ReviewView, formatScore, labelCounts, nextError, previousError, whiteWin } from "./GameReview.tsx";
+import { ReviewView, formatScore, nextError, previousError, whiteWin } from "./GameReview.tsx";
 import type { GameReview } from "../../server/review.ts";
 
 const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -28,6 +28,14 @@ const review: GameReview = {
     { ply: 3, moveNumber: 2, colour: "white", byPlayer: true, san: "Qh5", uci: "d1h5", fenBefore: afterE5, fenAfter: afterQh5, label: "Mistake", expectedPointsBefore: 0.53, expectedPointsAfter: 0.41, expectedPointsLost: 0.12, bestMove: { uci: "g1f3", san: "Nf3" }, whiteScoreAfter: { cp: -98 }, whiteWinAfter: 41, book: false, opening: null },
   ],
   playerErrors: [3],
+  summary: {
+    accuracy: { white: 52.3, black: 96.1 },
+    chessComAccuracy: { white: 48.9, black: 90.2 },
+    counts: {
+      player: { Brilliant: 0, Great: 0, Best: 0, Excellent: 0, Good: 0, Book: 1, Inaccuracy: 0, Mistake: 1, Miss: 0, Blunder: 0 },
+      opponent: { Brilliant: 0, Great: 0, Best: 0, Excellent: 0, Good: 0, Book: 1, Inaccuracy: 0, Mistake: 0, Miss: 0, Blunder: 0 },
+    },
+  },
   opening: { eco: "C20", name: "King's Pawn Game" },
   leftBookAt: 3,
 };
@@ -43,13 +51,6 @@ describe("error navigation", () => {
   });
 });
 
-describe("label counts", () => {
-  it("counts each side's moves by label, Book included", () => {
-    expect(labelCounts(review.moves, true)).toMatchObject({ Book: 1, Best: 0, Mistake: 1, Brilliant: 0 });
-    expect(labelCounts(review.moves, false)).toMatchObject({ Book: 1, Good: 0 });
-  });
-});
-
 describe("ReviewView (smoke)", () => {
   it("renders the game, the move list and the label counts", () => {
     const html = renderToString(<ReviewView review={review} liveEnabled={false} />).replaceAll("<!-- -->", "");
@@ -60,7 +61,9 @@ describe("ReviewView (smoke)", () => {
     expect(html).toContain("Engine&#x27;s best move"); // the colour legend
     expect(html).toContain("King&#x27;s Pawn Game"); // opening name in the header
     expect(html).toContain("left opening theory at move 2. Qh5");
-    expect(html).toContain("rook_raider&#x27;s moves"); // the opponent's counts too
+    expect(html).toMatch(/<th scope="row">rook_raider<\/th><td class="accuracy">96.1<span class="hint" title="[^"]*"> Chess.com 90.2<\/span>/); // the opponent's row
+    expect(html).toMatch(/<th scope="row">You<\/th><td class="accuracy">52.3/);
+    expect(html).toContain('class="eval-graph"');
   });
 
   it("shows a Book move as Book, with its opening", () => {
