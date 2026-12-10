@@ -1,33 +1,8 @@
 import { useEffect, useState } from "react";
+import { LoaderCircle, Pause, Play } from "lucide-react";
 import type { AnalysisStatus, Estimate, Scope } from "../../server/analysis.ts";
 import { endOfDayExclusive, fromInputValue, toInputValue } from "./dateRange.ts";
 import { publishAnalysisStatus, useAnalysisStatus } from "./analysisStatus.ts";
-
-type Choice =
-  | { id: string; label: string; scope: Scope }
-  | { id: "custom-games"; label: string }
-  | { id: "custom-range"; label: string };
-
-const CHOICES: Choice[] = [
-  { id: "d30", label: "Last 30 days", scope: { kind: "days", days: 30 } },
-  { id: "d60", label: "Last 60 days", scope: { kind: "days", days: 60 } },
-  { id: "d90", label: "Last 90 days", scope: { kind: "days", days: 90 } },
-  { id: "d365", label: "Last year", scope: { kind: "days", days: 365 } },
-  { id: "g50", label: "Last 50 games", scope: { kind: "games", count: 50 } },
-  { id: "g100", label: "Last 100 games", scope: { kind: "games", count: 100 } },
-  { id: "g200", label: "Last 200 games", scope: { kind: "games", count: 200 } },
-  { id: "g500", label: "Last 500 games", scope: { kind: "games", count: 500 } },
-  { id: "custom-games", label: "Last … games (choose a number)" },
-  { id: "custom-range", label: "Between two dates" },
-  { id: "all", label: "All games", scope: { kind: "all" } },
-];
-
-/** The choice matching a saved scope, or the matching custom choice. */
-function choiceFor(scope: Scope): string {
-  const preset = CHOICES.find((c) => "scope" in c && JSON.stringify(c.scope) === JSON.stringify(scope));
-  if (preset) return preset.id;
-  return scope.kind === "games" ? "custom-games" : scope.kind === "range" ? "custom-range" : "d60";
-}
 
 export function describeScope(scope: Scope): string {
   switch (scope.kind) {
@@ -69,29 +44,63 @@ export function reanalyseOffer(
   return { kind: "up-to-date" };
 }
 
+/** The scope picker's selection: its kind, with the last value chosen for each kind kept. */
+export type ScopeDraft = {
+  kind: Scope["kind"];
+  days: number;
+  count: number;
+  /** Seconds since epoch; `to` exclusive (the next midnight). */
+  from: number | undefined;
+  to: number | undefined;
+};
+
+const KINDS: { kind: Scope["kind"]; label: string }[] = [
+  { kind: "days", label: "Last N days" },
+  { kind: "games", label: "Last N games" },
+  { kind: "range", label: "Date range" },
+  { kind: "all", label: "All games" },
+];
+const DAY_CHOICES = [30, 60, 90, 365];
+const GAME_CHOICES = [50, 100, 200, 500];
+
+/** The scope a selection means; null while it is incomplete (no number) or impossible (ends before it starts). */
+export function scopeFromDraft(d: ScopeDraft): Scope | null {
+  switch (d.kind) {
+    case "days":
+      return { kind: "days", days: d.days };
+    case "games":
+      return d.count > 0 ? { kind: "games", count: d.count } : null;
+    case "range":
+      return d.from !== undefined && d.to !== undefined && d.from >= d.to ? null : { kind: "range", from: d.from, to: d.to };
+    case "all":
+      return { kind: "all" };
+  }
+}
+
+/** The selection showing `scope`, with sensible values for the other kinds. */
+export function draftFromScope(scope: Scope): ScopeDraft {
+  const draft: ScopeDraft = { kind: scope.kind, days: 30, count: 100, from: undefined, to: undefined };
+  if (scope.kind === "days") draft.days = scope.days;
+  if (scope.kind === "games") draft.count = scope.count;
+  if (scope.kind === "range") Object.assign(draft, { from: scope.from, to: scope.to });
+  return draft;
+}
+
 /**
- * Background analysis: choose which games to analyse (by count, by date or all), see the cost first,
- * then watch progress with time left. The status is the page's shared one (analysisStatus.ts); an action's
- * reply is passed on to everyone at once.
+ * The Analysis screen: what background analysis is doing (a progress card), which games it covers (a
+ * segmented scope picker with a live estimate), and one main action. The status is the page's shared one
+ * (analysisStatus.ts); an action's reply is passed on to everyone at once.
  */
 export function Analysis({ enabled }: { enabled: boolean }) {
   const status = useAnalysisStatus();
-  const [choice, setChoice] = useState<string | null>(null);
-  const [customCount, setCustomCount] = useState(300);
-  const [customFrom, setCustomFrom] = useState<number | undefined>();
-  const [customTo, setCustomTo] = useState<number | undefined>();
+  const [draft, setDraft] = useState<ScopeDraft | null>(null);
   const [estimate, setEstimate] = useState<Estimate | null>(null);
   const [reEstimate, setReEstimate] = useState<Estimate | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const selectedId = choice ?? (status ? choiceFor(status.scope) : "d60");
-  const selected: Scope | null = (() => {
-    const c = CHOICES.find((x) => x.id === selectedId)!;
-    if ("scope" in c) return c.scope;
-    if (c.id === "custom-games") return customCount > 0 ? { kind: "games", count: customCount } : null;
-    if (customFrom !== undefined && customTo !== undefined && customFrom >= customTo) return null;
-    return { kind: "range", from: customFrom, to: customTo };
-  })();
+  // Until the Player changes it, the picker shows the scope being analysed.
+  const shown = draft ?? (status ? draftFromScope(status.scope) : null);
+  const selected = shown ? scopeFromDraft(shown) : null;
   const isActive = !!status && !!selected && JSON.stringify(selected) === JSON.stringify(status.scope);
 
   // Fresh estimates whenever the selection (or progress) changes.
@@ -132,7 +141,7 @@ export function Analysis({ enabled }: { enabled: boolean }) {
         body: JSON.stringify(body ?? {}),
       });
       if (res.ok) publishAnalysisStatus((await res.json()) as AnalysisStatus);
-      setChoice(null);
+      setDraft(null);
     } finally {
       setBusy(false);
     }
@@ -141,140 +150,177 @@ export function Analysis({ enabled }: { enabled: boolean }) {
   if (!enabled) return null;
   const offer = reanalyseOffer(estimate, reEstimate);
 
-  const running = !!status && status.total > 0 && !status.paused && !status.error;
-  const pct = status && status.total > 0 ? Math.round((status.done / status.total) * 100) : 0;
-
   return (
-    <section className="card analysis">
+    <>
+      {status ? <ProgressCard status={status} busy={busy} onAct={(path) => act(path)} /> : <section className="card progress-card"><p className="hint">Checking analysis…</p></section>}
+
+      <section className="card analysis-scope">
+        <h2>Which games to analyse</h2>
+        {shown && <ScopePicker draft={shown} onChange={setDraft} />}
+
+        {estimate && (
+          <div className="estimate" aria-live="polite">
+            <p className="hint">
+              {estimate.games.toLocaleString()} game{estimate.games === 1 ? "" : "s"} in this selection
+              {estimate.toAnalyse === 0
+                ? " · all analysed"
+                : ` · ${estimate.toAnalyse.toLocaleString()} to analyse · ~${estimate.positions.toLocaleString()} positions · ${formatDuration(estimate.seconds)} on this Mac`}
+            </p>
+            <div className="actions">
+              {/* Not for the selection already being worked through: pressing it again would change nothing. */}
+              {(!isActive || (estimate.toAnalyse > 0 && !(status && status.total > 0))) && selected && (
+                <AnalyseButton busy={busy} onClick={() => act("apply", { scope: selected })} label={isActive ? "Analyse" : "Analyse these games"} />
+              )}
+              {offer?.kind === "offer" && selected && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  title="Redo these games at the current depth settings"
+                  onClick={() => {
+                    if (confirm(`Analyse ${offer.games} games at the current depths (including ones analysed less deeply before)? This takes ${formatDuration(offer.seconds)}.`)) {
+                      act("reanalyse", { scope: selected });
+                    }
+                  }}
+                >
+                  Re-analyse ({formatDuration(offer.seconds)})
+                </button>
+              )}
+            </div>
+            {offer?.kind === "up-to-date" && (
+              <p className="hint">
+                Analysed games here are up to date with your depth settings. To re-analyse them more deeply, raise the depths in
+                Settings.
+              </p>
+            )}
+            {!isActive && status && (
+              <p className="hint">Currently analysing {describeScope(status.scope)}. Choosing these games replaces that; analysis already done is kept.</p>
+            )}
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+
+/** What background analysis is doing: a run's progress with time left and Pause/Resume, or where things stand. */
+export function ProgressCard({ status, busy, onAct }: { status: AnalysisStatus; busy: boolean; onAct: (path: "pause" | "resume") => void }) {
+  const run = status.total > 0 && !status.error;
+  // Pause/Resume shows during a run, and whenever analysis is paused (new games wait until it resumes).
+  const toggle = !status.error && (run || status.paused);
+  const pct = status.total > 0 ? Math.round((status.done / status.total) * 100) : 0;
+  return (
+    <section className="card progress-card" aria-live="polite">
       <div className="card-head">
         <h2>Analysis</h2>
-        {status && status.total > 0 && !status.error && (
-          <button type="button" className="secondary" disabled={busy} onClick={() => act(status.paused ? "resume" : "pause")}>
+        {toggle && (
+          <button type="button" className="secondary with-icon" disabled={busy} onClick={() => onAct(status.paused ? "resume" : "pause")}>
+            {status.paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
             {status.paused ? "Resume" : "Pause"}
           </button>
         )}
       </div>
-
-      {status && (
-        <div className="analysis-status" aria-live="polite">
-          {status.error ? (
-            <p className="error">
-              Analysis stopped: {status.error}{" "}
-              <button type="button" className="secondary" onClick={() => act("resume")}>
-                Try again
-              </button>
-            </p>
-          ) : status.total > 0 ? (
-            <>
-              <p>
-                <strong>
-                  {status.paused ? "Paused at" : "Analysing"} {Math.min(status.done + (status.paused ? 0 : 1), status.total)} of{" "}
-                  {status.total} games
-                </strong>
-                {running && status.secondsLeft !== null && <span className="hint"> · {formatDuration(status.secondsLeft)} left</span>}
-              </p>
-              <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-                <div className="progress-fill" style={{ width: `${pct}%` }} />
-              </div>
-            </>
-          ) : (
-            <p className="hint">
-              {status.analysedInScope} of {status.inScope} games from {describeScope(status.scope)} analysed.
-              {status.inScope > 0 && status.analysedInScope === status.inScope && " All done."}
-            </p>
-          )}
-        </div>
+      {status.error ? (
+        <p className="error">
+          Analysis stopped: {status.error}{" "}
+          <button type="button" className="secondary" onClick={() => onAct("resume")}>
+            Try again
+          </button>
+        </p>
+      ) : run ? (
+        <>
+          <p className="progress-headline">
+            <strong>
+              {status.paused ? "Paused" : "Analysing"} · {status.done} of {status.total} games done
+            </strong>
+            {!status.paused && status.secondsLeft !== null && <span className="hint"> · {formatDuration(status.secondsLeft)} left</span>}
+            {status.heldForReview && <span className="hint"> · on hold while you review a game</span>}
+          </p>
+          <div className="progress progress-large" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Analysis progress">
+            <div className="progress-fill" style={{ width: `${pct}%` }} />
+          </div>
+          <p className="hint">Covering {describeScope(status.scope)}.</p>
+        </>
+      ) : (
+        <p className="progress-headline">
+          {status.inScope === 0
+            ? `No games from ${describeScope(status.scope)} yet.`
+            : status.analysedInScope === status.inScope
+              ? `All ${status.inScope} games from ${describeScope(status.scope)} are analysed.`
+              : `${status.analysedInScope} of ${status.inScope} games from ${describeScope(status.scope)} are analysed.`}
+          <span className="hint">
+            {status.paused ? " Analysis is paused: new games wait until you resume." : " New games are analysed automatically."}
+          </span>
+        </p>
       )}
+    </section>
+  );
+}
 
-      <div className="scope-row">
-        <label className="field-inline">
-          <span className="label">Analyse</span>
-          <select value={selectedId} onChange={(e) => setChoice(e.target.value)}>
-            {CHOICES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {selectedId === "custom-games" && (
-          <label className="field-inline">
-            <span className="hint">Number of games</span>
-            <input
-              type="number"
-              min={1}
-              value={customCount}
-              onChange={(e) => {
-                setChoice("custom-games");
-                setCustomCount(Math.max(0, Math.floor(e.target.valueAsNumber || 0)));
-              }}
-            />
-          </label>
+/** The four kinds of selection as a segmented control, then the choices of the selected kind. */
+export function ScopePicker({ draft, onChange }: { draft: ScopeDraft; onChange: (next: ScopeDraft) => void }) {
+  const set = (patch: Partial<ScopeDraft>) => onChange({ ...draft, ...patch });
+  const choice = (label: string, pressed: boolean, onClick: () => void) => (
+    <button key={label} type="button" className={`chip ${pressed ? "selected" : ""}`} aria-pressed={pressed} onClick={onClick}>
+      {label}
+    </button>
+  );
+  return (
+    <div className="scope-picker">
+      <div className="segmented" role="radiogroup" aria-label="Which games">
+        {KINDS.map(({ kind, label }) => (
+          <button key={kind} type="button" role="radio" aria-checked={draft.kind === kind} onClick={() => set({ kind })}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="scope-options">
+        {draft.kind === "days" && DAY_CHOICES.map((d) => choice(d === 365 ? "1 year" : `${d} days`, draft.days === d, () => set({ days: d })))}
+        {draft.kind === "games" && (
+          <>
+            {GAME_CHOICES.map((n) => choice(String(n), draft.count === n, () => set({ count: n })))}
+            <label className="field-inline">
+              <span className="hint">Or a number</span>
+              <input
+                type="number"
+                min={1}
+                value={draft.count || ""}
+                onChange={(e) => set({ count: Math.max(0, Math.floor(e.target.valueAsNumber || 0)) })}
+              />
+            </label>
+          </>
         )}
-        {selectedId === "custom-range" && (
+        {draft.kind === "range" && (
           <>
             <label className="field-inline">
               <span className="hint">From</span>
-              <input type="date" value={toInputValue(customFrom)} onChange={(e) => setCustomFrom(fromInputValue(e.target.value))} />
+              <input type="date" value={toInputValue(draft.from)} onChange={(e) => set({ from: fromInputValue(e.target.value) })} />
             </label>
             <label className="field-inline">
               <span className="hint">To</span>
               <input
                 type="date"
-                value={toInputValue(customTo === undefined ? undefined : customTo - 86_400)}
+                value={toInputValue(draft.to === undefined ? undefined : draft.to - 86_400)}
                 onChange={(e) => {
                   const d = fromInputValue(e.target.value);
-                  setCustomTo(d === undefined ? undefined : endOfDayExclusive(d));
+                  set({ to: d === undefined ? undefined : endOfDayExclusive(d) });
                 }}
               />
             </label>
           </>
         )}
+        {draft.kind === "all" && <p className="hint">Every imported rapid game.</p>}
       </div>
+    </div>
+  );
+}
 
-      {estimate && (
-        <div className="estimate">
-          <p className="hint">
-            {estimate.games.toLocaleString()} game{estimate.games === 1 ? "" : "s"} in this selection
-            {estimate.toAnalyse === 0
-              ? " · all analysed"
-              : ` · ${estimate.toAnalyse.toLocaleString()} to analyse · ~${estimate.positions.toLocaleString()} positions · ${formatDuration(estimate.seconds)} on this Mac`}
-          </p>
-          <div className="actions">
-            {(!isActive || estimate.toAnalyse > 0) && selected && (
-              <button type="button" disabled={busy} onClick={() => act("apply", { scope: selected })}>
-                {isActive ? "Analyse" : "Analyse these games"}
-              </button>
-            )}
-            {offer?.kind === "offer" && selected && (
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy}
-                title="Redo these games at the current depth settings"
-                onClick={() => {
-                  if (confirm(`Analyse ${offer.games} games at the current depths (including ones analysed less deeply before)? This takes ${formatDuration(offer.seconds)}.`)) {
-                    act("reanalyse", { scope: selected });
-                  }
-                }}
-              >
-                Re-analyse ({formatDuration(offer.seconds)})
-              </button>
-            )}
-          </div>
-          {offer?.kind === "up-to-date" && (
-            <p className="hint">
-              Analysed games here are up to date with your depth settings. To re-analyse them more deeply, raise the depths in
-              Settings.
-            </p>
-          )}
-          {!isActive && status && (
-            <p className="hint">
-              Currently analysing {describeScope(status.scope)}. New games in your selection are analysed automatically.
-            </p>
-          )}
-        </div>
-      )}
-    </section>
+/** The screen's one main button, with a spinner while its action runs. */
+export function AnalyseButton({ busy, onClick, label }: { busy: boolean; onClick: () => void; label: string }) {
+  return (
+    <button type="button" className="with-icon" disabled={busy} onClick={onClick}>
+      {busy && <LoaderCircle className="spinner" aria-hidden="true" />}
+      {label}
+    </button>
   );
 }
