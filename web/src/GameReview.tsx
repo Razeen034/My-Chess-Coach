@@ -10,8 +10,8 @@ import { cachedView, useLive } from "./live.ts";
 import { EvalGraph } from "./EvalGraph.tsx";
 import { ENGINE_COLOR, GOOD_MOVE_COLOR, LABEL_COLOR } from "./colors.ts";
 
-/** The Mac's "Reduce motion" setting: the board then moves pieces without animating them. */
-const REDUCE_MOTION = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+/** The Mac's "Reduce motion" setting, read as the board renders: the board then moves pieces without animating them. */
+const reduceMotion = () => typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 
 /** Arrows in their full label colours, a little see-through so the piece underneath shows. */
 const ARROW_OPTIONS = { ...defaultArrowOptions, opacity: 0.85 };
@@ -147,6 +147,10 @@ export function ReviewView({
   onPlyChange?: (ply: number) => void;
 }) {
   const [ply, setPly] = useState(Math.min(initialPly, review.moves.length));
+  // A new move in the address (typed, or a bookmark of this game) moves the board there too.
+  useEffect(() => {
+    setPly(Math.min(initialPly, review.moves.length));
+  }, [initialPly, review.moves.length]);
   useEffect(() => {
     onPlyChange?.(ply);
   }, [ply, onPlyChange]);
@@ -364,7 +368,7 @@ export function ReviewView({
                   darkSquareNotationStyle: { color: "var(--board-light)" },
                   allowDragging: true,
                   allowDrawingArrows: false,
-                  animationDurationInMs: REDUCE_MOTION ? 0 : 150,
+                  animationDurationInMs: reduceMotion() ? 0 : 150,
                   canDragPiece: ({ piece }) => piece.pieceType[0] === boardFen.split(" ")[1],
                   onPieceDrop: ({ sourceSquare, targetSquare }) => (targetSquare ? tryMove(sourceSquare, targetSquare) : false),
                   onSquareClick,

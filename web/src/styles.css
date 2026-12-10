@@ -329,6 +329,10 @@ table.games { width: 100%; border-collapse: collapse; margin-top: var(--space-3)
 .brand .logo-bg { fill: var(--accent); }
 .brand .logo-mark { fill: var(--on-accent); }
 
+/* Text for screen readers only (each screen's heading). */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.screen > main:focus { outline: none; }
+
 /* App shell: a sidebar of sections beside the current screen. */
 .shell { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: 100vh; }
 .screen { min-width: 0; }
@@ -348,13 +352,14 @@ table.games { width: 100%; border-collapse: collapse; margin-top: var(--space-3)
 .progress-ring { width: 24px; height: 24px; flex: none; transform: rotate(-90deg); }
 .progress-ring circle { fill: none; stroke-width: 3; }
 .progress-ring-track { stroke: var(--grid); }
-.progress-ring-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 0.4s; }
+.progress-ring-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset var(--motion); }
 .tool-dots { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .tool-dot { display: inline-flex; align-items: center; gap: var(--space-1-5); color: var(--muted); font-size: var(--text-xs); }
 .tool-dot:hover { color: var(--text); }
 .tool-dot .dot { width: var(--space-2); height: var(--space-2); }
 .tool-dot.ok .dot { background: var(--ok); }
-.tool-dot.off .dot { background: var(--muted); }
+/* Off is a hollow ring, not just a different colour. */
+.tool-dot.off .dot { background: transparent; box-shadow: inset 0 0 0 2px var(--muted); }
 .tool-dot.checking .dot { background: var(--border); }
 
 /* A narrow window: the sidebar shrinks to icons, the analysis line to its ring. */

@@ -32,22 +32,37 @@ export function routeHash(route: Route): string {
 }
 
 /**
- * The current route, following the address. `go` opens a screen as a new history entry; `replace`
- * changes the address in place (used as the review's move changes, so Back returns to the previous screen).
+ * The current route, following the address.
+ * - `go` opens a screen as a new history entry, marked as opened from within the app.
+ * - `replace` changes the address in place (as the review's move changes), keeping that mark.
+ * - `back` returns to the previous screen: a browser Back when the app opened this one, so history doesn't
+ *   grow a loop, or `fallback` in place when the page was opened at this address (a bookmark or reload).
  */
 export function useRoute() {
   const [route, setRoute] = useState(() => parseRoute(window.location.hash));
   useEffect(() => {
     const onChange = () => setRoute(parseRoute(window.location.hash));
     window.addEventListener("hashchange", onChange);
-    return () => window.removeEventListener("hashchange", onChange);
+    window.addEventListener("popstate", onChange);
+    return () => {
+      window.removeEventListener("hashchange", onChange);
+      window.removeEventListener("popstate", onChange);
+    };
   }, []);
   const go = useCallback((next: Route) => {
-    window.location.hash = routeHash(next);
-  }, []);
-  const replace = useCallback((next: Route) => {
-    window.history.replaceState(null, "", routeHash(next));
+    window.history.pushState({ openedInApp: true }, "", routeHash(next));
     setRoute(next);
   }, []);
-  return { route, go, replace };
+  const replace = useCallback((next: Route) => {
+    window.history.replaceState(window.history.state, "", routeHash(next));
+    setRoute(next);
+  }, []);
+  const back = useCallback(
+    (fallback: Route) => {
+      if ((window.history.state as { openedInApp?: boolean } | null)?.openedInApp) window.history.back();
+      else replace(fallback);
+    },
+    [replace],
+  );
+  return { route, go, replace, back };
 }

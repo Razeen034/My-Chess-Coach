@@ -5,7 +5,8 @@ import { formatDuration } from "./Analysis.tsx";
 import { Logo } from "./Logo.tsx";
 import type { Route } from "./route.ts";
 
-export type Tools = { stockfish: ToolStatus; ollama: ToolStatus } | null;
+/** Whether Stockfish and Ollama are usable, as /api/status reports them. */
+export type ToolStatuses = { stockfish: ToolStatus; ollama: ToolStatus };
 
 const SECTIONS: { screen: "games" | "analysis" | "settings"; label: string; icon: LucideIcon }[] = [
   { screen: "games", label: "Games", icon: LayoutList },
@@ -18,7 +19,7 @@ const SECTIONS: { screen: "games" | "analysis" | "settings"; label: string; icon
  * analysis is doing and whether Stockfish and Ollama are ready. In a narrow window it shrinks to icons,
  * and the analysis line to a progress ring (styles.css).
  */
-export function Sidebar({ screen, analysis, tools }: { screen: Route["screen"]; analysis: AnalysisStatus | null; tools: Tools }) {
+export function Sidebar({ screen, analysis, tools }: { screen: Route["screen"]; analysis: AnalysisStatus | null; tools: ToolStatuses | null }) {
   const current = screen === "review" ? "games" : screen;
   const summary = analysisSummary(analysis);
   return (

@@ -23,10 +23,13 @@ const PAGE_SIZE = 20;
 export function Games({
   username,
   version,
+  visible,
   onReview,
 }: {
   username: string;
   version: number;
+  /** False while another screen shows; the list then waits to refresh until it is visible again. */
+  visible: boolean;
   onReview: (url: string) => void;
 }) {
   const [page, setPage] = useState<ListedPage | null>(null);
@@ -39,12 +42,16 @@ export function Games({
   const [dataVersion, setDataVersion] = useState(0);
   const [analysisTick, setAnalysisTick] = useState(0);
   const onAnalysisProgress = useCallback(() => setAnalysisTick((t) => t + 1), []);
-  // Refresh the list as background analysis finishes games (its status is polled for the sidebar anyway).
+  // Refresh the list as background analysis finishes games (its status is polled for the sidebar anyway),
+  // only while the list is visible, and once on coming back if games finished meanwhile.
   const analysis = useAnalysisStatus();
   const finished = analysis ? `${analysis.analysedInScope}/${analysis.done}` : "";
+  const shownFinished = useRef("");
   useEffect(() => {
-    if (finished) onAnalysisProgress();
-  }, [finished, onAnalysisProgress]);
+    if (!visible || !finished) return;
+    if (shownFinished.current && shownFinished.current !== finished) onAnalysisProgress();
+    shownFinished.current = finished;
+  }, [finished, visible, onAnalysisProgress]);
   const autoSynced = useRef(false);
 
   // Games for the current range and page. Refetching keeps the old list on screen, dimmed.

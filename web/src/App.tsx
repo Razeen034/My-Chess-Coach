@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { FieldErrors, Settings } from "../../server/settings.ts";
 import type { ToolStatus } from "../../server/tools.ts";
 import { Analysis } from "./Analysis.tsx";
@@ -6,9 +6,9 @@ import { useAnalysisStatus } from "./analysisStatus.ts";
 import { Games } from "./Games.tsx";
 import { GameReview } from "./GameReview.tsx";
 import { useRoute } from "./route.ts";
-import { Sidebar, type Tools } from "./Sidebar.tsx";
+import { Sidebar, type ToolStatuses } from "./Sidebar.tsx";
 
-type Status = NonNullable<Tools>;
+type Status = ToolStatuses;
 
 const FIELDS: { key: keyof Settings; label: string; hint: string; type?: string }[] = [
   { key: "chessComUsername", label: "Chess.com username", hint: "Whose rapid games to import." },
@@ -62,7 +62,7 @@ export function App() {
   // The username as last saved (not as currently typed), and a counter bumped on every save.
   const [savedUsername, setSavedUsername] = useState("");
   const [savedVersion, setSavedVersion] = useState(0);
-  const { route, go, replace } = useRoute();
+  const { route, go, replace, back } = useRoute();
   const analysis = useAnalysisStatus();
 
   const refreshStatus = useCallback(async () => {
@@ -113,9 +113,19 @@ export function App() {
     [reviewUrl, replace],
   );
 
-  // A new screen starts at its top.
+  // A new screen starts at its top, with keyboard focus moved to it (not on first load).
+  const firstScreen = useRef(true);
   useEffect(() => {
     window.scrollTo(0, 0);
+    if (firstScreen.current) {
+      firstScreen.current = false;
+      return;
+    }
+    const screen = document.querySelector<HTMLElement>(".screen > main:not([hidden])");
+    if (screen) {
+      screen.tabIndex = -1;
+      screen.focus({ preventScroll: true });
+    }
   }, [route.screen, reviewUrl]);
 
   if (loadError) return <main className="page"><p className="error">{loadError}</p></main>;
@@ -127,11 +137,18 @@ export function App() {
       <div className="screen">
         {/* Games stays mounted when hidden, so its filters and page survive a visit elsewhere. */}
         <main className="page" hidden={route.screen !== "games"}>
-          <Games username={savedUsername} version={savedVersion} onReview={(url) => go({ screen: "review", url, ply: 0 })} />
+          <h1 className="visually-hidden">Games</h1>
+          <Games
+            username={savedUsername}
+            version={savedVersion}
+            visible={route.screen === "games"}
+            onReview={(url) => go({ screen: "review", url, ply: 0 })}
+          />
         </main>
         {route.screen === "analysis" && (
           <main className="page">
-            <Analysis enabled={!!savedUsername} onProgress={() => {}} />
+            <h1 className="visually-hidden">Analysis</h1>
+            <Analysis enabled={!!savedUsername} />
           </main>
         )}
         {route.screen === "review" && (
@@ -140,11 +157,12 @@ export function App() {
             url={route.url}
             initialPly={route.ply}
             onPlyChange={onPlyChange}
-            onBack={() => go({ screen: "games" })}
+            onBack={() => back({ screen: "games" })}
           />
         )}
         {route.screen === "settings" && (
           <main className="page">
+            <h1 className="visually-hidden">Settings</h1>
             <SettingsScreen
               settings={settings}
               errors={errors}

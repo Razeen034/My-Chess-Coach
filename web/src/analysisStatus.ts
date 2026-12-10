@@ -13,8 +13,7 @@ let polling = false;
 async function poll() {
   polling = true;
   try {
-    latest = (await (await fetch("/api/analysis")).json()) as AnalysisStatus;
-    for (const l of listeners) l(latest);
+    publishAnalysisStatus((await (await fetch("/api/analysis")).json()) as AnalysisStatus);
   } catch {
     // the local server is away; keep the last status and try again
   }
@@ -22,18 +21,28 @@ async function poll() {
   timer = listeners.size ? setTimeout(poll, latest?.running ? 1000 : 5000) : null;
 }
 
+/** Watches the status; returns a function that stops watching. */
+export function subscribeAnalysisStatus(listener: (s: AnalysisStatus) => void): () => void {
+  listeners.add(listener);
+  if (latest) listener(latest);
+  if (!timer && !polling) void poll();
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size && timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+}
+
+/** Passes on a status already in hand (an analysis action's reply), so nobody waits for the next poll. */
+export function publishAnalysisStatus(status: AnalysisStatus) {
+  latest = status;
+  for (const l of listeners) l(status);
+}
+
 export function useAnalysisStatus(): AnalysisStatus | null {
   const [status, setStatus] = useState(latest);
-  useEffect(() => {
-    listeners.add(setStatus);
-    if (!timer && !polling) void poll();
-    return () => {
-      listeners.delete(setStatus);
-      if (!listeners.size && timer) {
-        clearTimeout(timer);
-        timer = null;
-      }
-    };
-  }, []);
+  useEffect(() => subscribeAnalysisStatus(setStatus), []);
   return status;
 }

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { AnalysisStatus, Estimate, Scope } from "../../server/analysis.ts";
 import { endOfDayExclusive, fromInputValue, toInputValue } from "./dateRange.ts";
+import { publishAnalysisStatus, useAnalysisStatus } from "./analysisStatus.ts";
 
 type Choice =
   | { id: string; label: string; scope: Scope }
@@ -56,10 +57,11 @@ export function formatDuration(seconds: number): string {
 
 /**
  * Background analysis: choose which games to analyse (by count, by date or all), see the cost first,
- * then watch progress with time left. Calls `onProgress` whenever games finish, so lists can refresh.
+ * then watch progress with time left. The status is the page's shared one (analysisStatus.ts); an action's
+ * reply is passed on to everyone at once.
  */
-export function Analysis({ enabled, onProgress }: { enabled: boolean; onProgress: () => void }) {
-  const [status, setStatus] = useState<AnalysisStatus | null>(null);
+export function Analysis({ enabled }: { enabled: boolean }) {
+  const status = useAnalysisStatus();
   const [choice, setChoice] = useState<string | null>(null);
   const [customCount, setCustomCount] = useState(300);
   const [customFrom, setCustomFrom] = useState<number | undefined>();
@@ -67,34 +69,6 @@ export function Analysis({ enabled, onProgress }: { enabled: boolean; onProgress
   const [estimate, setEstimate] = useState<Estimate | null>(null);
   const [reEstimate, setReEstimate] = useState<Estimate | null>(null);
   const [busy, setBusy] = useState(false);
-  const lastDone = useRef<string>("");
-
-  // Poll: every second while analysing, every 5 s otherwise.
-  useEffect(() => {
-    if (!enabled) return;
-    let stop = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const tick = async () => {
-      try {
-        const s: AnalysisStatus = await (await fetch("/api/analysis")).json();
-        if (stop) return;
-        setStatus(s);
-        const key = `${s.analysedInScope}/${s.done}/${s.current}`;
-        if (key !== lastDone.current) {
-          lastDone.current = key;
-          onProgress();
-        }
-        timer = setTimeout(tick, s.running ? 1000 : 5000);
-      } catch {
-        if (!stop) timer = setTimeout(tick, 5000);
-      }
-    };
-    tick();
-    return () => {
-      stop = true;
-      clearTimeout(timer);
-    };
-  }, [enabled, onProgress]);
 
   const selectedId = choice ?? (status ? choiceFor(status.scope) : "d60");
   const selected: Scope | null = (() => {
@@ -143,9 +117,8 @@ export function Analysis({ enabled, onProgress }: { enabled: boolean; onProgress
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body ?? {}),
       });
-      if (res.ok) setStatus(await res.json());
+      if (res.ok) publishAnalysisStatus((await res.json()) as AnalysisStatus);
       setChoice(null);
-      onProgress();
     } finally {
       setBusy(false);
     }
