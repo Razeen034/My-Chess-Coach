@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SyncResult } from "../../server/importer.ts";
 import type { GamePage, RatingPoint } from "../../server/games.ts";
 import type { GameAnalysisStatus } from "../../server/analysis.ts";
+import type { GameListSummary } from "../../server/review.ts";
 import { Analysis } from "./Analysis.tsx";
 import { DateFilter } from "./DateFilter.tsx";
 import { RatingChart } from "./RatingChart.tsx";
@@ -137,6 +138,18 @@ export function Games({
                 <th>Ratings</th>
                 <th>Time</th>
                 <th>Result</th>
+                <th className="num" title="Your accuracy, and Chess.com's when it has one">
+                  Accuracy
+                </th>
+                <th className="num" title="Your Blunders">
+                  ?? <span className="hint">Bl.</span>
+                </th>
+                <th className="num" title="Your Mistakes">
+                  ? <span className="hint">Mi.</span>
+                </th>
+                <th className="num" title="Your Misses">
+                  ✗ <span className="hint">Miss</span>
+                </th>
                 <th>Analysis</th>
               </tr>
             </thead>
@@ -162,6 +175,7 @@ export function Games({
                       {g.result}
                     </a>
                   </td>
+                  <SummaryCells summary={g.summary} />
                   <td>
                     <AnalysisCell status={g.analysis} onAnalyse={() => analyseOne(g.url)} onReview={() => onReview(g.url)} />
                   </td>
@@ -203,7 +217,7 @@ export function Games({
 }
 
 type ListedPage = Omit<GamePage, "games"> & {
-  games: (GamePage["games"][number] & { analysis: GameAnalysisStatus })[];
+  games: (GamePage["games"][number] & { analysis: GameAnalysisStatus; summary: GameListSummary | null })[];
 };
 
 function AnalysisCell({
@@ -262,4 +276,39 @@ export function formatTimeControl(tc: string): string {
   if (base === undefined || Number.isNaN(base)) return tc;
   const mins = base % 60 === 0 ? `${base / 60}` : `${(base / 60).toFixed(1)}`;
   return inc ? `${mins} | ${inc}` : `${mins} min`;
+}
+
+/** The Player's accuracy and error counts for one game; blank until the game is analysed. */
+export function SummaryCells({ summary }: { summary: GameListSummary | null }) {
+  if (!summary) {
+    return (
+      <>
+        <td className="num hint">–</td>
+        <td className="num hint">–</td>
+        <td className="num hint">–</td>
+        <td className="num hint">–</td>
+      </>
+    );
+  }
+  const count = (n: number, label: string) => (
+    <td className={`num count${n === 0 ? " zero" : ""}`} title={`${n} ${label}${n === 1 ? "" : label.endsWith("s") ? "es" : "s"}`}>
+      {n}
+    </td>
+  );
+  return (
+    <>
+      <td className="num accuracy">
+        {summary.accuracy ?? "–"}
+        {summary.chessComAccuracy !== null && (
+          <span className="hint" title="Chess.com's own accuracy">
+            {" "}
+            ({summary.chessComAccuracy})
+          </span>
+        )}
+      </td>
+      {count(summary.blunders, "blunder")}
+      {count(summary.mistakes, "mistake")}
+      {count(summary.misses, "miss")}
+    </>
+  );
 }

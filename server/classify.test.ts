@@ -58,7 +58,7 @@ describe("finalLabel: Miss, Great and Brilliant", () => {
     engineWinBefore: 0.5,
     runnerUpLost: null,
     opponentMove: { label: "Best", moverExpectedPointsBefore: 0.5 },
-    materialGivenUp: 0,
+    materialGivenUp: () => 0,
     recapture: false,
   };
 
@@ -101,9 +101,9 @@ describe("finalLabel: Miss, Great and Brilliant", () => {
   });
 
   it("Brilliant: a (near-)Best sacrifice that keeps the mover level or better, not from a completely winning position", () => {
-    const sac = { ...quiet, materialGivenUp: 3 };
+    const sac = { ...quiet, materialGivenUp: () => 3 };
     expect(finalLabel(sac)).toBe("Brilliant");
-    expect(finalLabel({ ...sac, materialGivenUp: 1 })).toBe("Best"); // a pawn is not enough
+    expect(finalLabel({ ...sac, materialGivenUp: () => 1 })).toBe("Best"); // a pawn is not enough
     expect(finalLabel({ ...sac, expectedPointsAfter: 0.3, expectedPointsBefore: 0.3 })).toBe("Best"); // left worse
     expect(finalLabel({ ...sac, expectedPointsBefore: 0.85, expectedPointsAfter: 0.85, engineWinBefore: 0.93 })).toBe("Best"); // already completely winning
     expect(finalLabel({ ...sac, expectedPointsBefore: 0.85, expectedPointsAfter: 0.85, engineWinBefore: 0.8 })).toBe("Brilliant"); // winning, not completely
@@ -116,7 +116,7 @@ describe("finalLabel: Miss, Great and Brilliant", () => {
     expect(finalLabel({ ...greatish, rating: 600 })).toBe("Great");
     expect(finalLabel({ ...greatish, rating: 2200 })).toBe("Best");
 
-    const nearBestSac = { ...quiet, base: "Good" as const, expectedPointsAfter: 0.47, expectedPointsLost: 0.03, materialGivenUp: 3 };
+    const nearBestSac = { ...quiet, base: "Good" as const, expectedPointsAfter: 0.47, expectedPointsLost: 0.03, materialGivenUp: () => 3 };
     expect(finalLabel({ ...nearBestSac, rating: 600 })).toBe("Brilliant");
     expect(finalLabel({ ...nearBestSac, rating: 2200 })).toBe("Good");
   });

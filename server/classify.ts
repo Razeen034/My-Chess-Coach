@@ -41,6 +41,9 @@ export type CoreLabel = "Best" | "Excellent" | "Good" | "Inaccuracy" | "Mistake"
  */
 export type Label = CoreLabel | "Brilliant" | "Great" | "Miss" | "Book";
 
+/** The ten labels in Chess.com's summary order, best first. */
+export const LABELS: readonly Label[] = ["Brilliant", "Great", "Best", "Excellent", "Good", "Book", "Inaccuracy", "Mistake", "Miss", "Blunder"];
+
 /**
  * Chess.com's published Expected Points lost cutoffs; each band includes its lower bound
  * (so losing exactly 0.10 is a Mistake).
@@ -117,8 +120,11 @@ export type MoveFacts = {
    * Points before it. Null on the first move.
    */
   opponentMove: { label: Label; moverExpectedPointsBefore: number } | null;
-  /** Material (pawns) the opponent can win by exchanges after the move, net of anything it captured. */
-  materialGivenUp: number;
+  /**
+   * Material (pawns) the opponent can win by exchanges after the move, net of anything it captured.
+   * A function, so the exchange search runs only for moves that meet Brilliant's other conditions.
+   */
+  materialGivenUp: () => number;
   /** The move takes back on the square where the opponent just captured. */
   recapture: boolean;
 };
@@ -144,9 +150,9 @@ export function finalLabel(f: MoveFacts, rules = SPECIAL_LABEL_RULES): Label {
   const nearBest = f.base === "Best" || f.expectedPointsLost < at(rules.brilliantMaxLoss);
   if (
     nearBest &&
-    f.materialGivenUp >= rules.sacrificeAtLeast &&
     f.expectedPointsAfter >= rules.equalFrom &&
-    f.engineWinBefore < rules.completelyWinning
+    f.engineWinBefore < rules.completelyWinning &&
+    f.materialGivenUp() >= rules.sacrificeAtLeast
   )
     return "Brilliant";
 

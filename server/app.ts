@@ -9,7 +9,7 @@ import { syncGames, UnknownPlayerError, type SyncResult } from "./importer.ts";
 import { listGames, ratingHistory } from "./games.ts";
 import { AnalysisService, type AnalysisConfig, type Scope } from "./analysis.ts";
 import type { Engine } from "./engine.ts";
-import { buildReview } from "./review.ts";
+import { buildReview, listSummary } from "./review.ts";
 import { openingBook, type OpeningBook } from "./openings.ts";
 import { LiveService } from "./liveService.ts";
 import type { LiveSearcher } from "./live.ts";
@@ -132,7 +132,16 @@ export function createApp(deps: AppDeps): FastifyInstance {
     const s = await deps.settings.load();
     if (!s.chessComUsername) return { total: 0, games: [] };
     const page = listGames(deps.db, s.chessComUsername, { range: { from, to }, limit, offset });
-    return { ...page, games: page.games.map((g) => ({ ...g, analysis: analysis.gameStatus(g.url) })) };
+    const book = (deps.openings ?? openingBook)();
+    return {
+      ...page,
+      games: page.games.map((g) => {
+        const status = analysis.gameStatus(g.url);
+        // Building a review takes ~15 ms, so a page of analysed games is summarised on the spot.
+        const built = status === "done" ? buildReview(deps.db, analysis, g.url, book) : null;
+        return { ...g, analysis: status, summary: built?.ready ? listSummary(built.review) : null };
+      }),
+    };
   });
 
   app.get("/api/ratings", async () => {

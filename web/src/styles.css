@@ -214,3 +214,24 @@ select { font: inherit; padding: 7px 10px; border: 1px solid var(--border); bord
 /* Book moves */
 .opening-line { margin: 0 0 10px; font-weight: 600; }
 .book-note { margin: 0 0 6px; }
+
+/* Evaluation graph: the evaluation bar over time */
+.eval-graph { margin: 0 0 16px; }
+.eval-graph .chart-box { margin-top: 0; }
+.eval-graph-bg { fill: #2b2b2b; }
+.eval-graph-bg.black { fill: #f4f4f0; }
+.eval-graph-area { fill: #f4f4f0; }
+.eval-graph-area.black { fill: #2b2b2b; }
+.eval-graph-mid { stroke: #8c8a84; stroke-width: 1; stroke-dasharray: 3 3; }
+.eval-graph-now { stroke: var(--series); stroke-width: 2; }
+.eval-graph-hover { stroke: #8c8a84; stroke-width: 1; }
+.eval-graph-marker { stroke: var(--card); stroke-width: 2; }
+.label-counts .accuracy { font-weight: 700; white-space: nowrap; padding-right: 12px; }
+.label-counts .accuracy .hint { font-weight: 400; font-size: 0.75rem; }
+.label-counts .accuracy-head { color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+.games td.accuracy { font-weight: 600; white-space: nowrap; }
+.games td.accuracy .hint { font-weight: 400; font-size: 0.78rem; }
+.games td.count { font-weight: 700; }
+.games td.count.zero { color: var(--muted); font-weight: 400; }
+.games th.num { text-align: right; }
+.games td.num { text-align: right; }

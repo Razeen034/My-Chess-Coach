@@ -20,6 +20,10 @@ Move labels follow Chess.com's Game Review exactly. No labels of our own. **Bril
 A player's chance of scoring in a position, from 1.00 (always winning) to 0.00 (always losing), worked out from the engine evaluation and the player's rating. A move is labelled by how many **Expected Points** it loses.
 _Avoid_: Win chance, win probability, eval
 
+**Accuracy**:
+How closely a player's moves matched the engine's over one game, from 0 to 100, worked out from the win chance each move lost (Lichess's published method). Chess.com's own figure, where an **Imported Game** has one, is shown alongside as a check.
+_Avoid_: Score, rating, precision
+
 **Best Move**:
 The move the engine would play; loses no **Expected Points**.
 _Avoid_: Top move, engine move, correct move
