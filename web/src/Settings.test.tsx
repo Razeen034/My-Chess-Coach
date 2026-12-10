@@ -64,14 +64,26 @@ describe("Settings screen", () => {
     expect(section(noStockfish, "Engine")).toMatch(/class="dot missing"/);
   });
 
-  it("says how to get the coach's wording when Ollama is off, and not when it's running", () => {
+  it("says what the coach's wording needs when Ollama is off, and nothing when it's running", () => {
     expect(section(render(), "Coach wording")).toContain("ollama pull qwen3:14b");
+    // Running but without a model set: the hint must still be true, so it doesn't just say "install".
+    const noModel = render({ status: { ...status, ollama: { ok: false, detail: "Ollama is running, but no model is set." } } });
+    expect(section(noModel, "Coach wording")).toMatch(/needs Ollama running with a model set below/);
     const running = render({ status: { ...status, ollama: { ok: true, detail: "Ollama is running with qwen3:14b." } } });
     expect(section(running, "Coach wording")).not.toContain("ollama pull");
   });
 
-  it("offers the theme as System, Light or Dark, the current one pressed", () => {
+  it("names what each Check again button checks", () => {
+    expect(render().match(/aria-label="Check Stockfish and Ollama again"/g)).toHaveLength(2);
+  });
+
+  it("says that Save saves the settings above it, not the theme", () => {
+    expect(render()).toContain("Saves the settings above. The theme below applies at once.");
+  });
+
+  it("offers the theme as System, Light or Dark, the current one pressed, labelled by its heading", () => {
     const html = section(render({ theme: "dark" }), "Appearance");
+    expect(html).toMatch(/<span class="label" id="theme-label">Theme<\/span><div class="segmented" role="group" aria-labelledby="theme-label">/);
     for (const label of ["System", "Light", "Dark"]) expect(html).toContain(`>${label}</button>`);
     expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Dark<\/button>/);
   });

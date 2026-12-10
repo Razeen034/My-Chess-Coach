@@ -6,8 +6,9 @@ import { Games } from "./Games.tsx";
 import { GameReview } from "./GameReview.tsx";
 import { useRoute } from "./route.ts";
 import { SettingsScreen } from "./Settings.tsx";
-import { Sidebar, type ToolStatuses } from "./Sidebar.tsx";
-import { applyTheme, loadTheme, saveTheme, type Theme } from "./theme.ts";
+import type { ToolStatuses } from "../../server/tools.ts";
+import { Sidebar } from "./Sidebar.tsx";
+import { chooseTheme, loadTheme, type Theme } from "./theme.ts";
 
 type Status = ToolStatuses;
 
@@ -23,10 +24,9 @@ export function App() {
   const [savedVersion, setSavedVersion] = useState(0);
   const { route, go, replace, back } = useRoute();
   const [theme, setTheme] = useState<Theme>(() => loadTheme());
-  const chooseTheme = (next: Theme) => {
+  const pickTheme = (next: Theme) => {
+    chooseTheme(next);
     setTheme(next);
-    saveTheme(next);
-    applyTheme(next);
   };
   const analysis = useAnalysisStatus();
 
@@ -140,7 +140,7 @@ export function App() {
               onSave={save}
               onRefreshStatus={refreshStatus}
               theme={theme}
-              onTheme={chooseTheme}
+              onTheme={pickTheme}
             />
           </main>
         )}

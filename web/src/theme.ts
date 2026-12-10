@@ -11,18 +11,35 @@ export const THEMES: { value: Theme; label: string }[] = [
   { value: "dark", label: "Dark" },
 ];
 
+/** Also read by the inline script in web/index.html, which applies the theme before the stylesheet paints. */
 const KEY = "theme";
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 type Root = Pick<HTMLElement, "setAttribute" | "removeAttribute">;
 
-export function loadTheme(store: Store = localStorage): Theme {
-  const saved = store.getItem(KEY);
-  return THEMES.some((t) => t.value === saved) ? (saved as Theme) : "system";
+/** The saved theme; System when none is saved, or when the browser won't let the page read storage. */
+export function loadTheme(store?: Store): Theme {
+  try {
+    const saved = (store ?? localStorage).getItem(KEY);
+    return THEMES.some((t) => t.value === saved) ? (saved as Theme) : "system";
+  } catch {
+    return "system";
+  }
 }
 
-export function saveTheme(theme: Theme, store: Store = localStorage) {
-  store.setItem(KEY, theme);
+/** Remembers the theme if the browser allows it; the theme still applies for this visit if it doesn't. */
+export function saveTheme(theme: Theme, store?: Store) {
+  try {
+    (store ?? localStorage).setItem(KEY, theme);
+  } catch {
+    // storage blocked: nothing to remember it in
+  }
+}
+
+/** The Player picked a theme: it applies at once, then is remembered. */
+export function chooseTheme(theme: Theme, store?: Store, root?: Root) {
+  applyTheme(theme, root);
+  saveTheme(theme, store);
 }
 
 export function applyTheme(theme: Theme, root: Root = document.documentElement) {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyTheme, loadTheme, saveTheme, THEMES } from "./theme.ts";
+import { applyTheme, chooseTheme, loadTheme, saveTheme, THEMES } from "./theme.ts";
 
 /** A stand-in for localStorage. */
 function storage(initial: Record<string, string> = {}) {
@@ -35,5 +35,19 @@ describe("theme", () => {
     expect(r.attrs.get("data-theme")).toBe("dark");
     applyTheme("system", r);
     expect(r.attrs.has("data-theme")).toBe(false);
+  });
+
+  it("keeps working when the browser won't store anything", () => {
+    const blocked = { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("denied"); } };
+    expect(loadTheme(blocked)).toBe("system");
+    expect(() => saveTheme("dark", blocked)).not.toThrow();
+  });
+
+  it("applies a choice at once, and remembers it if it can", () => {
+    const r = root();
+    const s = storage();
+    chooseTheme("light", s, r);
+    expect(r.attrs.get("data-theme")).toBe("light");
+    expect(loadTheme(s)).toBe("light");
   });
 });

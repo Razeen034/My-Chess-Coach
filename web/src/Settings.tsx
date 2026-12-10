@@ -1,8 +1,8 @@
 import type { FormEvent } from "react";
 import { RefreshCw } from "lucide-react";
 import type { FieldErrors, Settings } from "../../server/settings.ts";
-import type { ToolStatus } from "../../server/tools.ts";
-import type { ToolStatuses } from "./Sidebar.tsx";
+import type { ToolStatus, ToolStatuses } from "../../server/tools.ts";
+import { toolState } from "./Sidebar.tsx";
 import { THEMES, type Theme } from "./theme.ts";
 
 type Group = "account" | "engine" | "wording";
@@ -90,7 +90,13 @@ export function SettingsScreen({
             <div className="card-head">
               <h2>{title}</h2>
               {tool && (
-                <button type="button" className="secondary with-icon" onClick={onRefreshStatus} title={`Check ${tool.name} again`}>
+                <button
+                  type="button"
+                  className="secondary with-icon"
+                  onClick={onRefreshStatus}
+                  aria-label="Check Stockfish and Ollama again"
+                  title="Check Stockfish and Ollama again"
+                >
                   <RefreshCw aria-hidden="true" />
                   Check again
                 </button>
@@ -99,8 +105,9 @@ export function SettingsScreen({
             {tool && <ToolRow name={tool.name} status={status?.[tool.key]} optional={tool.optional} />}
             {tool?.key === "ollama" && status && !status.ollama.ok && (
               <p className="hint install-hint">
-                Optional: the coach words its explanations with a local model when one is running. Install Ollama from ollama.com, then
-                run <code>ollama pull qwen3:14b</code> and set the model below. Without it, explanations use the built-in sentences.
+                Optional: wording explanations in natural sentences needs Ollama running with a model set below. To set it up,
+                install Ollama from ollama.com, run <code>ollama pull qwen3:14b</code>, and enter <code>qwen3:14b</code> as the model.
+                Until then, explanations use the built-in sentences.
               </p>
             )}
             {FIELDS.filter((f) => f.group === group).map(({ key, label, hint, type }) => (
@@ -124,15 +131,17 @@ export function SettingsScreen({
         ))}
         <div className="actions settings-actions">
           <button type="submit">Save</button>
-          {saved && <span className="ok">Saved.</span>}
+          {saved ? <span className="ok">Saved.</span> : <span className="hint">Saves the settings above. The theme below applies at once.</span>}
         </div>
       </form>
 
       <section className="card settings-group">
         <h2>Appearance</h2>
         <div className="field">
-          <span className="label">Theme</span>
-          <div className="segmented" role="group" aria-label="Theme">
+          <span className="label" id="theme-label">
+            Theme
+          </span>
+          <div className="segmented" role="group" aria-labelledby="theme-label">
             {THEMES.map((t) => (
               <button key={t.value} type="button" aria-pressed={theme === t.value} onClick={() => onTheme(t.value)}>
                 {t.label}
@@ -146,9 +155,9 @@ export function SettingsScreen({
   );
 }
 
-/** A tool's status: green when ready; when not, a red dot if the coach needs it, a grey ring if it is optional. */
+/** A tool's status, with the same dot as the sidebar's (toolState). */
 function ToolRow({ name, status, optional }: { name: string; status?: ToolStatus; optional: boolean }) {
-  const state = !status ? "checking" : status.ok ? "ok" : optional ? "off" : "missing";
+  const state = toolState(status, optional);
   return (
     <div className="tool">
       <span className={`dot ${state}`} aria-hidden />

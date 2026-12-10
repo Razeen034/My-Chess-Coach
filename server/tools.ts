@@ -3,6 +3,9 @@ import { spawn } from "node:child_process";
 /** Whether an outside tool the coach depends on is usable right now. */
 export type ToolStatus = { ok: boolean; detail: string };
 
+/** Both tools' status, as GET /api/status returns it. */
+export type ToolStatuses = { stockfish: ToolStatus; ollama: ToolStatus };
+
 export type ToolChecks = {
   stockfish(path: string): Promise<ToolStatus>;
   ollama(url: string, model: string): Promise<ToolStatus>;

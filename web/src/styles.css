@@ -4,7 +4,8 @@
  * --engine). Rules below use tokens only; styles.test.ts checks this.
  * Text pairs are at least 4.5:1 in both modes (muted on surface-2 included).
  * Colours that differ in dark mode are written once as light-dark(light, dark); color-scheme picks the side:
- * the Mac's setting, unless the theme toggle (theme.ts) sets data-theme on <html>.
+ * the Mac's setting, unless the theme toggle (theme.ts) sets data-theme on <html>. light-dark() needs Safari 17.5
+ * or Chromium 123 and later; the app runs locally on a current Mac (Safari 27 and Brave 159 when this was written).
  */
 :root {
   color-scheme: light dark;
@@ -96,6 +97,7 @@
 
 body { margin: 0; }
 a { color: var(--link); }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-sm); background: var(--surface-2); padding: var(--space-0-5) var(--space-1); border-radius: var(--radius-xs); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .page { max-width: 760px; margin: 0 auto; padding: var(--space-8) var(--space-5); }
 h1 { font-size: var(--text-xl); margin: 0 0 var(--space-6); }
@@ -108,6 +110,7 @@ h2 { font-size: var(--text-lg); margin: 0 0 var(--space-4); }
 .dot.ok { background: var(--ok); }
 .dot.missing { background: var(--bad); }
 .dot.checking { background: var(--muted); }
+/* Off (an optional tool) is a hollow ring, not just a different colour. */
 .dot.off { background: transparent; box-shadow: inset 0 0 0 2px var(--muted); }
 .field { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-4); }
 .label { font-weight: 600; font-size: var(--text-base); }
@@ -400,10 +403,6 @@ button.with-icon svg { width: var(--space-4); height: var(--space-4); }
 .tool-dot { display: inline-flex; align-items: center; gap: var(--space-1-5); color: var(--muted); font-size: var(--text-xs); }
 .tool-dot:hover { color: var(--text); }
 .tool-dot .dot { width: var(--space-2); height: var(--space-2); }
-.tool-dot.ok .dot { background: var(--ok); }
-/* Off is a hollow ring, not just a different colour. */
-.tool-dot.off .dot { background: transparent; box-shadow: inset 0 0 0 2px var(--muted); }
-.tool-dot.checking .dot { background: var(--border); }
 
 /* A narrow window: the sidebar shrinks to icons, the analysis line to its ring. */
 @media (max-width: 900px) {
@@ -454,6 +453,5 @@ details.legend-fold .legend { margin-top: 0; }
 /* Settings: titled groups, each with its tool's status, then Appearance. */
 .settings-group .tool { margin-bottom: var(--space-3); }
 .install-hint { margin: 0 0 var(--space-4); }
-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-sm); background: var(--surface-2); padding: var(--space-0-5) var(--space-1); border-radius: var(--radius-xs); }
 .settings-actions { margin-bottom: var(--space-5); }
 
