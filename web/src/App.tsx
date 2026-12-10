@@ -1,57 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { FieldErrors, Settings } from "../../server/settings.ts";
-import type { ToolStatus } from "../../server/tools.ts";
 import { Analysis } from "./Analysis.tsx";
 import { useAnalysisStatus } from "./analysisStatus.ts";
 import { Games } from "./Games.tsx";
 import { GameReview } from "./GameReview.tsx";
 import { useRoute } from "./route.ts";
+import { SettingsScreen } from "./Settings.tsx";
 import { Sidebar, type ToolStatuses } from "./Sidebar.tsx";
+import { applyTheme, loadTheme, saveTheme, type Theme } from "./theme.ts";
 
 type Status = ToolStatuses;
 
-const FIELDS: { key: keyof Settings; label: string; hint: string; type?: string }[] = [
-  { key: "chessComUsername", label: "Chess.com username", hint: "Whose rapid games to import." },
-  {
-    key: "contactEmail",
-    label: "Contact email",
-    hint: "Sent to Chess.com so they can reach you instead of blocking the app. Stored only on this Mac.",
-    type: "email",
-  },
-  { key: "stockfishPath", label: "Stockfish path", hint: "Install with: brew install stockfish" },
-  { key: "ollamaUrl", label: "Ollama URL", hint: "Where the local AI model is served." },
-  { key: "ollamaModel", label: "Ollama model", hint: "e.g. qwen3:14b. Optional: without it, explanations are rule-based." },
-  {
-    key: "engineDepth",
-    label: "Analysis depth (pass 1)",
-    hint: "Used on every position. 16 is master strength; higher is slower.",
-    type: "number",
-  },
-  {
-    key: "deepDepth",
-    label: "Deep-check depth (pass 2)",
-    hint: "Used on suspicious moves only, comparing the two best moves.",
-    type: "number",
-  },
-  {
-    key: "engineWorkers",
-    label: "Engines in parallel",
-    hint: "One per CPU core. Leave a few cores free to keep your Mac responsive.",
-    type: "number",
-  },
-  {
-    key: "reviewThreads",
-    label: "Game Review engine: CPU cores",
-    hint: "The top-3 moves and the board you play on. Background analysis pauses while you review.",
-    type: "number",
-  },
-  {
-    key: "reviewSeconds",
-    label: "Game Review engine: seconds per position",
-    hint: "Results appear at once and keep improving up to this limit. Longer is stronger.",
-    type: "number",
-  },
-];
 
 export function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -63,6 +22,12 @@ export function App() {
   const [savedUsername, setSavedUsername] = useState("");
   const [savedVersion, setSavedVersion] = useState(0);
   const { route, go, replace, back } = useRoute();
+  const [theme, setTheme] = useState<Theme>(() => loadTheme());
+  const chooseTheme = (next: Theme) => {
+    setTheme(next);
+    saveTheme(next);
+    applyTheme(next);
+  };
   const analysis = useAnalysisStatus();
 
   const refreshStatus = useCallback(async () => {
@@ -174,78 +139,12 @@ export function App() {
               }}
               onSave={save}
               onRefreshStatus={refreshStatus}
+              theme={theme}
+              onTheme={chooseTheme}
             />
           </main>
         )}
       </div>
-    </div>
-  );
-}
-
-/** Settings and the tool status, as they were on the old single page (restyled in a later ticket). */
-function SettingsScreen({
-  settings,
-  errors,
-  saved,
-  status,
-  onChange,
-  onSave,
-  onRefreshStatus,
-}: {
-  settings: Settings;
-  errors: FieldErrors;
-  saved: boolean;
-  status: Status | null;
-  onChange: (next: Settings) => void;
-  onSave: (e: FormEvent) => void;
-  onRefreshStatus: () => void;
-}) {
-  return (
-    <>
-      <section className="card">
-        <div className="card-head">
-          <h2>Status</h2>
-          <button type="button" className="secondary" onClick={onRefreshStatus}>Check again</button>
-        </div>
-        <ToolRow name="Stockfish" status={status?.stockfish} />
-        <ToolRow name="Ollama" status={status?.ollama} />
-      </section>
-
-      <form className="card" onSubmit={onSave}>
-        <h2>Settings</h2>
-        {FIELDS.map(({ key, label, hint, type }) => (
-          <label key={key} className="field">
-            <span className="label">{label}</span>
-            <input
-              type={type ?? "text"}
-              value={settings[key]}
-              aria-invalid={Boolean(errors[key])}
-              onChange={(e) =>
-                onChange({
-                  ...settings,
-                  [key]: type === "number" ? e.target.valueAsNumber : e.target.value,
-                })
-              }
-            />
-            {errors[key] ? <span className="error">{errors[key]}</span> : <span className="hint">{hint}</span>}
-          </label>
-        ))}
-        <div className="actions">
-          <button type="submit">Save</button>
-          {saved && <span className="ok">Saved.</span>}
-        </div>
-      </form>
-    </>
-  );
-}
-
-function ToolRow({ name, status }: { name: string; status?: ToolStatus }) {
-  const state = !status ? "checking" : status.ok ? "ok" : "missing";
-  return (
-    <div className="tool">
-      <span className={`dot ${state}`} aria-hidden />
-      <strong>{name}</strong>
-      <span className="detail">{status ? status.detail : "Checking…"}</span>
     </div>
   );
 }

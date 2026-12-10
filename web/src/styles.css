@@ -3,28 +3,30 @@
  * label and engine colours that web/src/colors.ts puts on the page at start-up (--label-*, --on-label-*,
  * --engine). Rules below use tokens only; styles.test.ts checks this.
  * Text pairs are at least 4.5:1 in both modes (muted on surface-2 included).
+ * Colours that differ in dark mode are written once as light-dark(light, dark); color-scheme picks the side:
+ * the Mac's setting, unless the theme toggle (theme.ts) sets data-theme on <html>.
  */
 :root {
   color-scheme: light dark;
 
   /* Neutrals: warm greys, with a green accent. */
-  --bg: #f1f0ec;
-  --surface: #ffffff;
-  --surface-2: #f6f5f1;
-  --border: #dcd9d1;
-  --text: #22211e;
-  --muted: #64615a;
-  --accent: #4a7c26;
-  --on-accent: var(--white);
-  --link: #3d6b1f;
-  --ok: #2f7d32;
-  --bad: #b3261e;
-  --focus: #2563c9;
+  --bg: light-dark(#f1f0ec, #2c2a27);
+  --surface: light-dark(#ffffff, #22201d);
+  --surface-2: light-dark(#f6f5f1, #383632);
+  --border: light-dark(#dcd9d1, #47443f);
+  --text: light-dark(#22211e, #f0eee9);
+  --muted: light-dark(#64615a, #aba79f);
+  --accent: light-dark(#4a7c26, #77ab47);
+  --on-accent: light-dark(var(--white), var(--ink));
+  --link: light-dark(#3d6b1f, #9ccc6a);
+  --ok: light-dark(#2f7d32, #7cc46f);
+  --bad: light-dark(#b3261e, #f07a6a);
+  --focus: light-dark(#2563c9, #6f9ef0);
 
   /* Charts */
-  --series: #4a7c26;
-  --grid: #e9e7e1;
-  --shadow: rgba(0, 0, 0, 0.12);
+  --series: light-dark(#4a7c26, #77ab47);
+  --grid: light-dark(#e9e7e1, #3a3834);
+  --shadow: light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.4));
 
   /* Board: green and cream squares, and what is drawn on them. The same in light and dark, like the
      evaluation colours below: a board is a board. */
@@ -89,25 +91,8 @@
   background: var(--bg);
   color: var(--text);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #2c2a27;
-    --surface: #22201d;
-    --surface-2: #383632;
-    --border: #47443f;
-    --text: #f0eee9;
-    --muted: #aba79f;
-    --accent: #77ab47;
-    --on-accent: var(--ink);
-    --link: #9ccc6a;
-    --ok: #7cc46f;
-    --bad: #f07a6a;
-    --focus: #6f9ef0;
-    --series: #77ab47;
-    --grid: #3a3834;
-    --shadow: rgba(0, 0, 0, 0.4);
-  }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 body { margin: 0; }
 a { color: var(--link); }
@@ -123,6 +108,7 @@ h2 { font-size: var(--text-lg); margin: 0 0 var(--space-4); }
 .dot.ok { background: var(--ok); }
 .dot.missing { background: var(--bad); }
 .dot.checking { background: var(--muted); }
+.dot.off { background: transparent; box-shadow: inset 0 0 0 2px var(--muted); }
 .field { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-4); }
 .label { font-weight: 600; font-size: var(--text-base); }
 input, select { font: inherit; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); }
@@ -464,4 +450,10 @@ details.legend-fold .legend { margin-top: 0; }
 .placeholder-layout .board-placeholder { flex: 1; width: auto; height: auto; aspect-ratio: 1; margin: 0; }
 .placeholder-layout .panel-placeholder { width: 100%; height: 120px; }
 .placeholder-layout .panel-placeholder.tall { height: 320px; }
+
+/* Settings: titled groups, each with its tool's status, then Appearance. */
+.settings-group .tool { margin-bottom: var(--space-3); }
+.install-hint { margin: 0 0 var(--space-4); }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-sm); background: var(--surface-2); padding: var(--space-0-5) var(--space-1); border-radius: var(--radius-xs); }
+.settings-actions { margin-bottom: var(--space-5); }
 
