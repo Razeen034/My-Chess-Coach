@@ -313,7 +313,7 @@ export class AnalysisService {
     const config = await this.deps.config();
     const lanes = Math.max(2, Math.ceil(config.workers / 2));
     const runStart = performance.now();
-    let positionsDone = 0;
+    let positionsSearched = 0;
 
     const lane = async () => {
       while (!this.stopped && !this.paused() && !this.held() && !this.error) {
@@ -321,11 +321,13 @@ export class AnalysisService {
         if (!next) return;
         this.current.add(next);
         try {
-          const positions = await this.analyseOne(next, config);
+          const searched = await this.analyseOne(next, config);
           this.batchDone++;
-          positionsDone += positions;
+          positionsSearched += searched;
           // Measured pace on this Mac, including every overhead; it drives all time estimates.
-          if (positionsDone >= 30) this.recordPace((performance.now() - runStart) / 1000 / positionsDone, config);
+          // Only positions the engine searched count: ones answered from the cache take no time, and a run
+          // made of them would teach a pace of almost nothing.
+          if (positionsSearched >= 30) this.recordPace((performance.now() - runStart) / 1000 / positionsSearched, config);
         } catch (err) {
           if (err instanceof Paused) return;
           if (err instanceof BadGame) {
@@ -359,7 +361,7 @@ export class AnalysisService {
     return this.pool;
   }
 
-  /** Analyses one game; returns its number of positions. */
+  /** Analyses one game; returns how many of its positions the engine had to search in pass 1 (not cached). */
   private async analyseOne(url: string, config: AnalysisConfig): Promise<number> {
     const row = this.deps.db.prepare("SELECT pgn FROM imported_games WHERE url = ?").get(url) as { pgn: string };
     let positions: GamePosition[];
@@ -412,7 +414,7 @@ export class AnalysisService {
          WHERE url = ?`,
       )
       .run(positions.length - 1, config.pass1Depth, config.pass2Depth, this.deps.now(), url);
-    return positions.length;
+    return todo1.length;
   }
 
   /** Evaluates a position, using the cache or a search already in flight when possible, and stores the result. */
@@ -515,7 +517,8 @@ export class AnalysisService {
 
 class BadGame extends Error {}
 
-const paceKey = (c: AnalysisConfig) => `pace:${c.pass1Depth}:${c.pass2Depth}:${c.workers}`;
+// "searched-": paces stored under the older "pace:" keys counted cached positions too, so they are ignored.
+const paceKey = (c: AnalysisConfig) => `searched-pace:${c.pass1Depth}:${c.pass2Depth}:${c.workers}`;
 
 function unique(positions: GamePosition[]): GamePosition[] {
   const seen = new Set<string>();
