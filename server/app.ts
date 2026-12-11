@@ -45,6 +45,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
   const now = () => (deps.now ?? Date.now)();
 
   // Puzzles are collected in the background whenever analysis finishes a game, and at startup for any backlog.
+  // (The collector only calls back into `analysis` once kicked, after both exist.)
   const puzzles = new PuzzleCollector((max) =>
     collectPuzzles(deps.db, analysis, (deps.openings ?? openingBook)(), now(), max),
   );
@@ -222,7 +223,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
   // ---- Training ----
 
   app.get("/api/training", async () => {
-    puzzles.kick();
+    puzzles.kick(); // picks up anything a failed run left behind; does nothing when all is collected
     return puzzleCounts(deps.db, now());
   });
 

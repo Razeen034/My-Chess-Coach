@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { PuzzleCounts, Weakness } from "../../server/puzzles.ts";
 
 /** Each Weakness in the Player's words (docs/design/training.md). */
-export const WEAKNESS_NAMES: Record<Weakness, string> = {
+const WEAKNESS_NAMES: Record<Weakness, string> = {
   allowingMates: "Allowing mates",
   missingMates: "Missing mates",
   missingForks: "Missing forks",
@@ -39,59 +39,55 @@ export function Training() {
 
   if (error) {
     return (
-      <section className="card">
-        <h2>Puzzles</h2>
-        <p className="hint">Couldn't load your Puzzles: {error}</p>
-      </section>
+      <PuzzlesCard>
+        <p className="error">Couldn't load your Puzzles: {error}</p>
+      </PuzzlesCard>
     );
   }
   if (!counts) {
     return (
-      <section className="card" aria-busy="true">
-        <h2>Puzzles</h2>
+      <PuzzlesCard busy>
         <span className="placeholder wide" />
         <span className="placeholder" />
-      </section>
+      </PuzzlesCard>
     );
   }
   return <PuzzleCountCard counts={counts} />;
 }
 
+function PuzzlesCard({ busy, className = "", children }: { busy?: boolean; className?: string; children: React.ReactNode }) {
+  return (
+    <section className={`card ${className}`.trim()} aria-busy={busy || undefined}>
+      <h2>Puzzles</h2>
+      {children}
+    </section>
+  );
+}
+
+/** "1 game", "683 games". */
+const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
 export function PuzzleCountCard({ counts }: { counts: PuzzleCounts }) {
   const collecting = counts.gamesToCollect > 0 && (
-    <p className="hint">
-      Still going through {counts.gamesToCollect.toLocaleString("en-US")} analysed{" "}
-      {counts.gamesToCollect === 1 ? "game" : "games"}; more Puzzles to come.
-    </p>
+    <p className="hint">Still going through {count(counts.gamesToCollect, "analysed game", "analysed games")}; more Puzzles to come.</p>
   );
-  if (counts.puzzles === 0 && collecting) {
-    return (
-      <section className="card">
-        <h2>Puzzles</h2>
-        {collecting}
-      </section>
-    );
-  }
   if (counts.puzzles === 0) {
     return (
-      <section className="card">
-        <h2>Puzzles</h2>
-        <p className="hint">
-          No Puzzles yet. Your Blunders, Mistakes and Misses become Puzzles once your games from the last 12 months are
-          analysed.
-        </p>
-      </section>
+      <PuzzlesCard>
+        {collecting || (
+          <p className="hint">
+            No Puzzles yet. Your Blunders, Mistakes and Misses become Puzzles once your games from the last 12 months are
+            analysed.
+          </p>
+        )}
+      </PuzzlesCard>
     );
   }
   // General is never a Weakness to focus on, so it goes last whatever its size.
   const rows = [...counts.weaknesses].sort((a, b) => Number(a.weakness === "general") - Number(b.weakness === "general"));
   return (
-    <section className="card puzzle-counts">
-      <h2>Puzzles</h2>
-      <p>
-        {counts.puzzles.toLocaleString("en-US")} {counts.puzzles === 1 ? "Puzzle" : "Puzzles"} from your last 12 months of
-        games
-      </p>
+    <PuzzlesCard className="puzzle-counts">
+      <p>{count(counts.puzzles, "Puzzle", "Puzzles")} from your last 12 months of games</p>
       {collecting}
       <table>
         <tbody>
@@ -103,6 +99,6 @@ export function PuzzleCountCard({ counts }: { counts: PuzzleCounts }) {
           ))}
         </tbody>
       </table>
-    </section>
+    </PuzzlesCard>
   );
 }

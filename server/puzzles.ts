@@ -2,6 +2,7 @@ import type { Db } from "./db.ts";
 import type { AnalysisService } from "./analysis.ts";
 import type { OpeningBook } from "./openings.ts";
 import type { Fact, Reason } from "./reasons.ts";
+import type { Label } from "./classify.ts";
 import { buildReview } from "./review.ts";
 import { positionKey } from "./positions.ts";
 
@@ -37,7 +38,7 @@ export function weaknessOf(reason: Reason): Weakness {
   return "general";
 }
 
-const PUZZLE_LABELS = new Set(["Blunder", "Mistake", "Miss"]);
+const PUZZLE_LABELS: ReadonlySet<Label> = new Set<Label>(["Blunder", "Mistake", "Miss"]);
 const WINDOW_SECONDS = 365 * 24 * 60 * 60;
 
 const UNCOLLECTED = `FROM game_analysis a JOIN imported_games g USING (url) LEFT JOIN training_games t USING (url)
@@ -53,10 +54,10 @@ export function gamesToCollect(db: Db, nowMs: number): number {
  * Turns the Player's Blunders, Mistakes and Misses in analysed games from the last 12 months into Puzzles,
  * reading at most `max` games not collected yet (each takes ~15 ms). Returns how many games are left.
  */
-export function collectPuzzles(db: Db, analysis: AnalysisService, book: OpeningBook, nowMs: number, max = Infinity) {
+export function collectPuzzles(db: Db, analysis: AnalysisService, book: OpeningBook, nowMs: number, max: number) {
   const games = db
     .prepare(`SELECT a.url, a.done_at ${UNCOLLECTED} LIMIT ?`)
-    .all(windowStart(nowMs), Number.isFinite(max) ? max : -1) as { url: string; done_at: number | null }[];
+    .all(windowStart(nowMs), max) as { url: string; done_at: number | null }[];
 
   const findPuzzle = db.prepare("SELECT id FROM puzzles WHERE position = ?");
   const addPuzzle = db.prepare(
@@ -66,11 +67,15 @@ export function collectPuzzles(db: Db, analysis: AnalysisService, book: OpeningB
   const markCollected = db.prepare("INSERT INTO training_games (url, analysed_at) VALUES (?, ?)");
 
   for (const { url, done_at } of games) {
+    // Just finished games can still be winding down for a moment; they're picked up on the next pass.
+    if (analysis.gameStatus(url) !== "done") continue;
+    // A game that can't be reviewed is still marked collected, so it isn't retried for ever; re-analysis
+    // gives it a new done_at, which is how it will be picked up again.
     const built = buildReview(db, analysis, url, book);
-    if (!built?.ready) continue;
+    const moves = built?.ready ? built.review.moves : [];
     db.exec("BEGIN");
     try {
-      for (const m of built.review.moves) {
+      for (const m of moves) {
         if (!m.byPlayer || !PUZZLE_LABELS.has(m.label) || !m.reason || !m.bestMove) continue;
         const position = positionKey(m.fenBefore);
         const found = findPuzzle.get(position) as { id: number } | undefined;
@@ -113,10 +118,17 @@ export class PuzzleCollector {
   }
 
   private async run() {
-    do {
-      this.again = false;
-      while (!this.stopped && this.collect(5) > 0) await new Promise((r) => setImmediate(r));
-    } while (this.again && !this.stopped);
+    try {
+      // Start on a later tick: the kick may come from inside analysis, or from the server starting up.
+      await new Promise((r) => setImmediate(r));
+      do {
+        this.again = false;
+        while (!this.stopped && this.collect(5) > 0) await new Promise((r) => setImmediate(r));
+      } while (this.again && !this.stopped);
+    } catch (err) {
+      // Never take the server down over Puzzles: the next kick (a finished game, opening Training) tries again.
+      console.error("Collecting Puzzles failed:", err);
+    }
   }
 
   async idle() {
@@ -146,7 +158,7 @@ export function puzzleCounts(db: Db, nowMs: number): PuzzleCounts {
     .all() as { weakness: Weakness; puzzles: number }[];
   return {
     puzzles: weaknesses.reduce((n, w) => n + w.puzzles, 0),
-    weaknesses: weaknesses.map((w) => ({ ...w })),
+    weaknesses,
     gamesToCollect: gamesToCollect(db, nowMs),
   };
 }

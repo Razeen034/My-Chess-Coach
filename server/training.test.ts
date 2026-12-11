@@ -91,6 +91,28 @@ describe("which games feed Training", () => {
   });
 });
 
+describe("collecting in the background", () => {
+  it("backfills games analysed before Training existed when the app starts", async () => {
+    scriptHangingBishop();
+    await h.playAsWhite(HANGING_BISHOP);
+    // As the database was before Training: games analysed, no Puzzles collected.
+    h.db.exec("DELETE FROM puzzle_sources; DELETE FROM puzzles; DELETE FROM training_games;");
+    await h.restart();
+    await h.analysisIdle();
+    expect(await training()).toMatchObject({ puzzles: 1, gamesToCollect: 0 });
+  });
+
+  it("gets past a game whose review can't be built, rather than retrying it for ever", async () => {
+    scriptHangingBishop();
+    await h.playAsWhite(HANGING_BISHOP);
+    // A finished game missing an evaluation ("should not happen") can't be reviewed.
+    h.db.exec("DELETE FROM puzzle_sources; DELETE FROM puzzles; DELETE FROM training_games; DELETE FROM position_evals;");
+    await h.restart();
+    await h.analysisIdle();
+    expect(await training()).toMatchObject({ puzzles: 0, gamesToCollect: 0 });
+  });
+});
+
 const DAY = 24 * 60 * 60;
 const NOW = Date.UTC(2026, 11, 9) / 1000; // the test clock
 
