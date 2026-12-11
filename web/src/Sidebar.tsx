@@ -1,4 +1,4 @@
-import { Cpu, LayoutList, Settings as SettingsIcon, type LucideIcon } from "lucide-react";
+import { Cpu, LayoutList, Puzzle, Settings as SettingsIcon, type LucideIcon } from "lucide-react";
 import type { AnalysisStatus } from "../../server/analysis.ts";
 import type { ToolStatus, ToolStatuses } from "../../server/tools.ts";
 import { analysisSummary } from "./analysisText.ts";
@@ -19,8 +19,9 @@ export function toolState(status: ToolStatus | undefined, optional: boolean): "o
   return optional ? "off" : "missing";
 }
 
-const SECTIONS: { screen: "games" | "analysis" | "settings"; label: string; icon: LucideIcon }[] = [
+const SECTIONS: { screen: "games" | "training" | "analysis" | "settings"; label: string; icon: LucideIcon }[] = [
   { screen: "games", label: "Games", icon: LayoutList },
+  { screen: "training", label: "Training", icon: Puzzle },
   { screen: "analysis", label: "Analysis", icon: Cpu },
   { screen: "settings", label: "Settings", icon: SettingsIcon },
 ];

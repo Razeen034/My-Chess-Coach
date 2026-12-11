@@ -6,6 +6,7 @@ import { Games } from "./Games.tsx";
 import { GameReview } from "./GameReview.tsx";
 import { useRoute } from "./route.ts";
 import { SettingsScreen } from "./Settings.tsx";
+import { Training } from "./Training.tsx";
 import type { ToolStatuses } from "../../server/tools.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { chooseTheme, loadTheme, type Theme } from "./theme.ts";
@@ -110,6 +111,12 @@ export function App() {
             onReview={(url) => go({ screen: "review", url, ply: 0 })}
           />
         </main>
+        {route.screen === "training" && (
+          <main className="page">
+            <h1 className="visually-hidden">Training</h1>
+            <Training />
+          </main>
+        )}
         {route.screen === "analysis" && (
           <main className="page">
             <h1 className="visually-hidden">Analysis</h1>

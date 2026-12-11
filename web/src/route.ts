@@ -2,18 +2,19 @@ import { useCallback, useEffect, useState } from "react";
 
 /**
  * Which screen is showing, kept in the address's hash so back and forward work, a reload keeps the place,
- * and a review position can be bookmarked: `#/games`, `#/analysis`, `#/settings`, `#/review/<game>/<move>`.
+ * and a review position can be bookmarked: `#/games`, `#/training`, `#/analysis`, `#/settings`, `#/review/<game>/<move>`.
  * A review's game is its Chess.com URL, encoded; its move is the position's ply (0 = the start).
  */
 export type Route =
   | { screen: "games" }
+  | { screen: "training" }
   | { screen: "analysis" }
   | { screen: "settings" }
   | { screen: "review"; url: string; ply: number };
 
 export function parseRoute(hash: string): Route {
   const [screen, ...rest] = hash.replace(/^#\/?/, "").split("/");
-  if (screen === "analysis" || screen === "settings") return { screen };
+  if (screen === "training" || screen === "analysis" || screen === "settings") return { screen };
   if (screen === "review" && rest[0]) {
     let url: string;
     try {

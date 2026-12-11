@@ -104,12 +104,14 @@ export async function testHarness() {
       await app.inject({ method: "POST", url: "/api/sync" });
       await app.ready();
       await app.analysis.idle();
+      await app.puzzles.idle();
       return base!.url as string;
     },
-    /** Waits until background analysis has nothing running. */
+    /** Waits until background analysis, and collecting Puzzles from it, have nothing running. */
     async analysisIdle() {
       await app.ready();
       await app.analysis.idle();
+      await app.puzzles.idle();
     },
     async saveSettings(patch: Partial<Settings> = {}) {
       const res = await app.inject({ method: "PUT", url: "/api/settings", payload: { ...VALID_SETTINGS, ...patch } });
