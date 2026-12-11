@@ -10,6 +10,7 @@ import { listGames, ratingHistory } from "./games.ts";
 import { AnalysisService, type AnalysisConfig, type Scope } from "./analysis.ts";
 import type { Engine } from "./engine.ts";
 import { buildReview, cutToTenth, listSummary } from "./review.ts";
+import { PuzzleCollector, collectPuzzles, puzzleCounts } from "./puzzles.ts";
 import { gameOpening, openingBook, type OpeningBook } from "./openings.ts";
 import { LiveService } from "./liveService.ts";
 import type { LiveSearcher } from "./live.ts";
@@ -43,7 +44,13 @@ export function createApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({ logger: false });
   const now = () => (deps.now ?? Date.now)();
 
+  // Puzzles are collected in the background whenever analysis finishes a game, and at startup for any backlog.
+  // (The collector only calls back into `analysis` once kicked, after both exist.)
+  const puzzles = new PuzzleCollector((max) =>
+    collectPuzzles(deps.db, analysis, (deps.openings ?? openingBook)(), now(), max),
+  );
   const analysis = new AnalysisService({
+    onGameDone: () => puzzles.kick(),
     db: deps.db,
     engines: deps.engines,
     now,
@@ -59,6 +66,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
     },
   });
   app.decorate("analysis", analysis);
+  app.decorate("puzzles", puzzles);
   const live = new LiveService({
     analysis,
     searchers: deps.liveSearchers,
@@ -69,12 +77,14 @@ export function createApp(deps: AppDeps): FastifyInstance {
   });
   app.addHook("onReady", async () => {
     await analysis.start();
+    puzzles.kick();
     // Index the opening book in the background so the first Game Review doesn't wait for it.
     setTimeout(() => openingBook(), 0).unref?.();
   });
   app.addHook("onClose", async () => {
     live.close();
     await analysis.stop();
+    await puzzles.stop();
   });
 
   app.get("/api/settings", async () => deps.settings.load());
@@ -210,6 +220,13 @@ export function createApp(deps: AppDeps): FastifyInstance {
     res.end();
   });
 
+  // ---- Training ----
+
+  app.get("/api/training", async () => {
+    puzzles.kick(); // picks up anything a failed run left behind; does nothing when all is collected
+    return puzzleCounts(deps.db, now());
+  });
+
   // ---- background analysis ----
 
   app.get("/api/analysis", async () => analysis.status());
@@ -294,6 +311,7 @@ export function parseScope(v: unknown): Scope | null {
 declare module "fastify" {
   interface FastifyInstance {
     analysis: AnalysisService;
+    puzzles: PuzzleCollector;
   }
 }
 

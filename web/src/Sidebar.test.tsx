@@ -31,6 +31,13 @@ describe("Sidebar", () => {
     expect(out).toContain("My Chess Coach");
   });
 
+  it("puts Training right after Games", () => {
+    const out = html(<Sidebar screen="training" analysis={idle} tools={tools} />);
+    const order = ["games", "training", "analysis", "settings"].map((s) => out.indexOf(`href="#/${s}"`));
+    expect(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!))).toBe(true);
+    expect(out).toMatch(/<a[^>]*href="#\/training"[^>]*aria-current="page"[^>]*>.*?Training<\/span><\/a>/);
+  });
+
   it("counts Game Review as part of Games", () => {
     expect(html(<Sidebar screen="review" analysis={idle} tools={tools} />)).toMatch(/<a[^>]*href="#\/games"[^>]*aria-current="page"/);
   });

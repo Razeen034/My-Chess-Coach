@@ -66,6 +66,8 @@ type Deps = {
   player: () => Promise<string>;
   config: () => Promise<AnalysisConfig>;
   now: () => number;
+  /** Told each time a game's analysis finishes. */
+  onGameDone?: (url: string) => void;
 };
 
 /**
@@ -432,6 +434,7 @@ export class AnalysisService {
          WHERE url = ?`,
       )
       .run(positions.length - 1, config.pass1Depth, config.pass2Depth, this.deps.now(), url);
+    this.deps.onGameDone?.(url);
     return todo1.length;
   }
 

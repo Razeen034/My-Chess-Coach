@@ -8,6 +8,7 @@ describe("screen addresses", () => {
     expect(parseRoute("#/games")).toEqual({ screen: "games" });
     expect(parseRoute("#/analysis")).toEqual({ screen: "analysis" });
     expect(parseRoute("#/settings")).toEqual({ screen: "settings" });
+    expect(parseRoute("#/training")).toEqual({ screen: "training" });
     expect(parseRoute(`#/review/${encodeURIComponent(GAME)}/14`)).toEqual({ screen: "review", url: GAME, ply: 14 });
   });
 
@@ -28,6 +29,7 @@ describe("screen addresses", () => {
       { screen: "games" },
       { screen: "analysis" },
       { screen: "settings" },
+      { screen: "training" },
       { screen: "review", url: GAME, ply: 0 },
       { screen: "review", url: GAME, ply: 37 },
     ] as const) {

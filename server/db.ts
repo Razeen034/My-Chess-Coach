@@ -55,6 +55,34 @@ const MIGRATIONS: string[] = [
      text        TEXT NOT NULL,
      created_at  INTEGER NOT NULL
    );`,
+  // Training: Puzzles from the Player's errors, where each came from, every try, and which games were collected.
+  `CREATE TABLE puzzles (
+     id         INTEGER PRIMARY KEY,
+     position   TEXT NOT NULL UNIQUE,  -- positionKey of the position before the error
+     fen        TEXT NOT NULL,
+     label      TEXT NOT NULL CHECK (label IN ('Blunder','Mistake','Miss')),
+     weakness   TEXT NOT NULL,
+     best_move  TEXT NOT NULL,         -- UCI
+     step       INTEGER NOT NULL DEFAULT 0,
+     due_day    TEXT,                  -- local calendar day, YYYY-MM-DD
+     status     TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','learning','mastered','withdrawn'))
+   );
+   CREATE TABLE puzzle_sources (
+     puzzle_id  INTEGER NOT NULL REFERENCES puzzles(id),
+     url        TEXT NOT NULL REFERENCES imported_games(url),
+     ply        INTEGER NOT NULL,
+     PRIMARY KEY (puzzle_id, url, ply)
+   );
+   CREATE TABLE puzzle_attempts (
+     id         INTEGER PRIMARY KEY,
+     puzzle_id  INTEGER NOT NULL REFERENCES puzzles(id),
+     day        TEXT NOT NULL,
+     result     TEXT NOT NULL CHECK (result IN ('clean','hinted','failed','repeated'))
+   );
+   CREATE TABLE training_games (
+     url          TEXT PRIMARY KEY REFERENCES imported_games(url),
+     analysed_at  INTEGER NOT NULL      -- game_analysis.done_at when its Puzzles were collected
+   );`,
 ];
 
 /** Opens (creating if needed) the coach's SQLite database and brings its schema up to date. */
