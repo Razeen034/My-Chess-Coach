@@ -85,6 +85,18 @@ _Avoid_: Common mistake, habit, pattern
 Coaching on one **Weakness**: the principle a strong player follows, shown against the **Player**'s own moves, followed by **Puzzles** for that **Weakness**.
 _Avoid_: Tutorial, course
 
+**Step**:
+Where a **Puzzle** is on its five-step climb. Each clean solve moves it up one, and it comes back after 1, 3, 7, 14, then 30 days; a miss sends it back to Step 1.
+_Avoid_: Box, level, stage
+
+**Mastered**:
+A **Puzzle** solved cleanly at **Step** 5. It is never shown again unless the **Player** makes the same error in a new game.
+_Avoid_: Learned, done, retired
+
+**General**:
+The catch-all **Weakness** for errors whose **Reason** names nothing more specific than a worse position or lost material. Its **Puzzles** are shown like any other, but it is never the **Weakness** Training focuses on.
+_Avoid_: Other, misc
+
 **Sparring**:
 A game the **Player** plays against the coach, reviewed afterwards.
 _Avoid_: Practice game, bot game
